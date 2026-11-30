@@ -32,6 +32,7 @@ class ParticipantVerifierTest {
         "/",
         exchange -> {
           String path = exchange.getRequestURI().getPath();
+          String method = exchange.getRequestMethod();
           int status = 200;
           Object body = Map.of("code", "INVALID_REQUEST", "message", "Unexpected request");
           if (path.endsWith("/health"))
@@ -45,67 +46,86 @@ class ParticipantVerifierTest {
                     List.of("ACCOUNT_DEBIT", "ACCOUNT_CREDIT", "STATUS_QUERY"),
                     "currencies",
                     List.of("USD"));
-          else if (exchange.getRequestMethod().equals("POST")) {
-            String raw =
-                new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
-            @SuppressWarnings("unchecked")
-            Map<String, Object> request = (Map<String, Object>) ContractJson.parse(raw);
-            @SuppressWarnings("unchecked")
-            Map<String, Object> money = (Map<String, Object>) request.get("money");
-            String key = exchange.getRequestHeaders().getFirst("Idempotency-Key");
-            String id = (String) request.get("transactionId");
-            String direction = (String) request.get("direction");
-            String code = null;
-            if (keys.containsKey(key)) {
-              if (!keys.get(key).equals(raw)) {
-                status = 409;
-                code = "IDEMPOTENCY_CONFLICT";
-              } else {
-                body = legs.get(id + direction);
-                status = ((Map<?, ?>) body).containsKey("code") ? 422 : 200;
-              }
+          else if ("PUT".equals(method)) {
+            // Phase 8 probe: wrong HTTP method must yield 405
+            status = 405;
+            body = Map.of("code", "METHOD_NOT_ALLOWED", "message", "PUT is not supported");
+          } else if (exchange.getRequestMethod().equals("POST")) {
+            if (!"application/json".equals(exchange.getRequestHeaders().getFirst("Content-Type"))) {
+              status = 415;
+              body = Map.of("code", "UNSUPPORTED_MEDIA_TYPE", "message", "JSON required");
             } else {
-              keys.put(key, raw);
-              if (money.get("currency").equals("XXX")) code = "AM03";
-              else if (money.get("amount").equals("0.00")) code = "AM02";
-              else if (request.get("accountReference").equals("ACC-UNKNOWN")) code = "AC01";
-              else if (request.get("accountReference").equals("ACC-CLOSED")) code = "AC04";
-              else if (money.get("amount").equals("999999999.00")) code = "AM04";
-              if (code == null) {
-                status = 201;
-                effects.incrementAndGet();
-                body =
-                    Map.of(
-                        "transactionId",
-                        id,
-                        "direction",
-                        direction,
-                        "status",
-                        "COMPLETED",
-                        "participantReference",
-                        id,
-                        "provenance",
-                        "SYNTHETIC");
-                legs.put(id + direction, (Map<String, Object>) body);
+              String raw =
+                  new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+              @SuppressWarnings("unchecked")
+              Map<String, Object> request = (Map<String, Object>) ContractJson.parse(raw);
+              @SuppressWarnings("unchecked")
+              Map<String, Object> money = (Map<String, Object>) request.get("money");
+              // Phase 8 probe: numeric amount must yield 400
+              if (request.containsKey("unexpected")) {
+                status = 400;
+                body = Map.of("code", "INVALID_REQUEST", "message", "unknown field");
+              } else if (money != null && !(money.get("amount") instanceof String)) {
+                status = 400;
+                body = Map.of("code", "INVALID_AMOUNT", "message", "amount must be a string");
               } else {
-                status = 422;
-                body = Map.of("code", code, "message", "Rejected");
-                legs.put(
-                    id + direction,
-                    Map.of(
-                        "transactionId",
-                        id,
-                        "direction",
-                        direction,
-                        "status",
-                        "REJECTED",
-                        "reasonCode",
-                        code,
-                        "provenance",
-                        "SYNTHETIC"));
+                String key = exchange.getRequestHeaders().getFirst("Idempotency-Key");
+                String id = (String) request.get("transactionId");
+                String direction = (String) request.get("direction");
+                String code = null;
+                if (keys.containsKey(key)) {
+                  if (!keys.get(key).equals(raw)) {
+                    status = 409;
+                    code = "IDEMPOTENCY_CONFLICT";
+                  } else {
+                    body = legs.get(id + direction);
+                    status = ((Map<?, ?>) body).containsKey("code") ? 422 : 200;
+                  }
+                } else {
+                  keys.put(key, raw);
+                  if (money.get("currency").equals("XXX")) code = "AM03";
+                  else if (money.get("amount").equals("0.00")) code = "AM02";
+                  else if (request.get("accountReference").equals("ACC-UNKNOWN")) code = "AC01";
+                  else if (request.get("accountReference").equals("ACC-CLOSED")) code = "AC04";
+                  else if (money.get("amount").equals("999999999.00")) code = "AM04";
+                  if (code == null) {
+                    status = 201;
+                    effects.incrementAndGet();
+                    body =
+                        Map.of(
+                            "transactionId",
+                            id,
+                            "direction",
+                            direction,
+                            "status",
+                            "COMPLETED",
+                            "participantReference",
+                            id,
+                            "provenance",
+                            "SYNTHETIC");
+                    legs.put(id + direction, (Map<String, Object>) body);
+                  } else {
+                    status = 422;
+                    body = Map.of("code", code, "message", "Rejected");
+                    legs.put(
+                        id + direction,
+                        Map.of(
+                            "transactionId",
+                            id,
+                            "direction",
+                            direction,
+                            "status",
+                            "REJECTED",
+                            "reasonCode",
+                            code,
+                            "provenance",
+                            "SYNTHETIC"));
+                  }
+                }
+                if (code != null && status == 409)
+                  body = Map.of("code", code, "message", "Conflict");
               }
             }
-            if (code != null && status == 409) body = Map.of("code", code, "message", "Conflict");
           } else {
             String id = path.substring(path.lastIndexOf('/') + 1);
             String direction = exchange.getRequestURI().getQuery().substring(4);
@@ -125,7 +145,7 @@ class ParticipantVerifierTest {
     var result =
         new ParticipantVerifier("http://localhost:" + server.getAddress().getPort(), 5000, false)
             .run();
-    assertThat(result.phases()).hasSize(7);
+    assertThat(result.phases()).hasSize(8);
     assertThat(result.passed()).isTrue();
     assertThat(effects).hasValue(2);
     assertThat(ContractJson.parse(ParticipantVerifier.json(result))).isInstanceOf(Map.class);
@@ -156,7 +176,7 @@ class ParticipantVerifierTest {
         new ParticipantVerifier("http://localhost:" + server.getAddress().getPort(), 5000, false)
             .run();
     assertThat(result.passed()).isFalse();
-    assertThat(result.phases()).hasSize(7);
+    assertThat(result.phases()).hasSize(8);
     assertThat(result.phases().get(0).details())
         .anySatisfy(s -> assertThat(s).contains("status=UP"));
   }
@@ -184,7 +204,7 @@ class ParticipantVerifierTest {
   void unreachableParticipantReportsConnectionFailure() {
     var result = new ParticipantVerifier("http://localhost:1", 100, false).run();
     assertThat(result.passed()).isFalse();
-    assertThat(result.phases()).hasSize(7);
+    assertThat(result.phases()).hasSize(8);
     assertThat(result.phases().get(0).details())
         .anySatisfy(
             s -> assertThat(s).contains("GET http://localhost:1/finsim/v1/institution/health"));
@@ -234,5 +254,240 @@ class ParticipantVerifierTest {
       })
   void shouldRejectInvalidParticipantUrls(String url) {
     assertThat(ParticipantVerifier.validUrl(url)).isFalse();
+  }
+
+  /** leg() must FAIL when a COMPLETED leg has "reasonCode": null in the response. */
+  @Test
+  void legFailsWhenReasonCodeIsNullOnCompletedLeg() throws Exception {
+    server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
+    server.createContext(
+        "/",
+        exchange -> {
+          String path = exchange.getRequestURI().getPath();
+          int status = 200;
+          Object body;
+          if (path.endsWith("/health")) {
+            body = Map.of("status", "UP", "contractVersions", List.of("finsim/v1"));
+          } else if (path.endsWith("/capabilities")) {
+            body =
+                Map.of(
+                    "institutionType", "BANK",
+                    "capabilities", List.of("ACCOUNT_DEBIT", "ACCOUNT_CREDIT", "STATUS_QUERY"),
+                    "currencies", List.of("USD"));
+          } else if (exchange.getRequestMethod().equals("POST")) {
+            String raw =
+                new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            @SuppressWarnings("unchecked")
+            Map<String, Object> req = (Map<String, Object>) ContractJson.parse(raw);
+            String id = (String) req.get("transactionId");
+            String direction = (String) req.get("direction");
+            status = 201;
+            // Intentionally serialize reasonCode: null on a COMPLETED leg – schema violation
+            Map<String, Object> leg = new java.util.LinkedHashMap<>();
+            leg.put("transactionId", id);
+            leg.put("direction", direction);
+            leg.put("status", "COMPLETED");
+            leg.put("participantReference", id);
+            leg.put("provenance", "SYNTHETIC");
+            leg.put("reasonCode", null); // explicit null – violates OpenAPI type: string
+            body = leg;
+          } else {
+            status = 405;
+            body = Map.of("code", "METHOD_NOT_ALLOWED", "message", "not supported");
+          }
+          byte[] bytes = ContractJson.write(body).getBytes(StandardCharsets.UTF_8);
+          exchange.getResponseHeaders().add("Content-Type", "application/json");
+          exchange.sendResponseHeaders(status, bytes.length);
+          exchange.getResponseBody().write(bytes);
+          exchange.close();
+        });
+    server.start();
+    var result =
+        new ParticipantVerifier("http://localhost:" + server.getAddress().getPort(), 5000, false)
+            .run();
+    assertThat(result.passed()).isFalse();
+    assertThat(result.phases().stream().flatMap(p -> p.details().stream()))
+        .anySatisfy(d -> assertThat(d).contains("reasonCode").contains("null"));
+  }
+
+  /** leg() must FAIL when a REJECTED leg is missing reasonCode entirely. */
+  @Test
+  void legFailsWhenReasonCodeIsMissingOnRejectedLeg() throws Exception {
+    server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
+    server.createContext(
+        "/",
+        exchange -> {
+          String path = exchange.getRequestURI().getPath();
+          int status = 200;
+          Object body;
+          if (path.endsWith("/health")) {
+            body = Map.of("status", "UP", "contractVersions", List.of("finsim/v1"));
+          } else if (path.endsWith("/capabilities")) {
+            body =
+                Map.of(
+                    "institutionType", "BANK",
+                    "capabilities", List.of("ACCOUNT_DEBIT", "ACCOUNT_CREDIT", "STATUS_QUERY"),
+                    "currencies", List.of("USD"));
+          } else if (exchange.getRequestMethod().equals("POST")) {
+            String raw =
+                new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            @SuppressWarnings("unchecked")
+            Map<String, Object> req = (Map<String, Object>) ContractJson.parse(raw);
+            @SuppressWarnings("unchecked")
+            Map<String, Object> money = (Map<String, Object>) req.get("money");
+            String id = (String) req.get("transactionId");
+            String direction = (String) req.get("direction");
+            // Any amount triggers rejection, but we omit reasonCode – violates contract
+            status = 422;
+            body = Map.of("code", "AM04", "message", "Insufficient funds");
+            // Status-query response omits reasonCode
+            exchange.setAttribute(
+                "leg",
+                Map.of(
+                    "transactionId",
+                    id,
+                    "direction",
+                    direction,
+                    "status",
+                    "REJECTED",
+                    // reasonCode intentionally absent
+                    "provenance",
+                    "SYNTHETIC"));
+          } else {
+            // Status query: return a REJECTED leg with no reasonCode
+            String id = path.substring(path.lastIndexOf('/') + 1);
+            body =
+                Map.of(
+                    "transactionId", id,
+                    "direction", "DEBIT",
+                    "status", "REJECTED",
+                    // reasonCode intentionally absent
+                    "provenance", "SYNTHETIC");
+          }
+          byte[] bytes = ContractJson.write(body).getBytes(StandardCharsets.UTF_8);
+          exchange.getResponseHeaders().add("Content-Type", "application/json");
+          exchange.sendResponseHeaders(status, bytes.length);
+          exchange.getResponseBody().write(bytes);
+          exchange.close();
+        });
+    server.start();
+    var result =
+        new ParticipantVerifier("http://localhost:" + server.getAddress().getPort(), 5000, false)
+            .run();
+    assertThat(result.passed()).isFalse();
+    assertThat(result.phases().stream().flatMap(p -> p.details().stream()))
+        .anySatisfy(d -> assertThat(d).contains("reasonCode").contains("REJECTED"));
+  }
+
+  /** errorShape() must FAIL when error.code is absent from an error response. */
+  @Test
+  void errorShapeFailsWhenCodeIsMissing() throws Exception {
+    server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
+    server.createContext(
+        "/",
+        exchange -> {
+          String path = exchange.getRequestURI().getPath();
+          int status = 200;
+          Object body;
+          if (path.endsWith("/health")) {
+            body = Map.of("status", "UP", "contractVersions", List.of("finsim/v1"));
+          } else if (path.endsWith("/capabilities")) {
+            body =
+                Map.of(
+                    "institutionType", "BANK",
+                    "capabilities", List.of("ACCOUNT_DEBIT", "ACCOUNT_CREDIT", "STATUS_QUERY"),
+                    "currencies", List.of("USD"));
+          } else if (exchange.getRequestMethod().equals("POST")) {
+            String raw =
+                new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            @SuppressWarnings("unchecked")
+            Map<String, Object> req = (Map<String, Object>) ContractJson.parse(raw);
+            String id = (String) req.get("transactionId");
+            String direction = (String) req.get("direction");
+            status = 422;
+            // Error response is missing "code" – violates errorShape contract
+            body = Map.of("message", "Business rejection without a code");
+          } else {
+            status = 404;
+            body = Map.of("message", "Not found – also missing code");
+          }
+          byte[] bytes = ContractJson.write(body).getBytes(StandardCharsets.UTF_8);
+          exchange.getResponseHeaders().add("Content-Type", "application/json");
+          exchange.sendResponseHeaders(status, bytes.length);
+          exchange.getResponseBody().write(bytes);
+          exchange.close();
+        });
+    server.start();
+    var result =
+        new ParticipantVerifier("http://localhost:" + server.getAddress().getPort(), 5000, false)
+            .run();
+    assertThat(result.passed()).isFalse();
+    assertThat(result.phases().stream().flatMap(p -> p.details().stream()))
+        .anySatisfy(d -> assertThat(d).contains("error.code"));
+  }
+
+  /** a conforming server correctly handles both edge-case probes in Phase 8. */
+  @Test
+  void edgeCasesPhasePassesOnConformingServer() throws Exception {
+    server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
+    server.createContext(
+        "/",
+        exchange -> {
+          String path = exchange.getRequestURI().getPath();
+          String method = exchange.getRequestMethod();
+          int status = 200;
+          Object body;
+          if (path.endsWith("/health")) {
+            body = Map.of("status", "UP", "contractVersions", List.of("finsim/v1"));
+          } else if (path.endsWith("/capabilities")) {
+            body =
+                Map.of(
+                    "institutionType", "BANK",
+                    "capabilities", List.of("ACCOUNT_DEBIT", "ACCOUNT_CREDIT", "STATUS_QUERY"),
+                    "currencies", List.of("USD"));
+          } else if ("PUT".equals(method)) {
+            status = 405;
+            body = Map.of("code", "METHOD_NOT_ALLOWED", "message", "PUT is not supported");
+          } else if ("POST".equals(method)) {
+            if (!"application/json".equals(exchange.getRequestHeaders().getFirst("Content-Type"))) {
+              status = 415;
+              body = Map.of("code", "UNSUPPORTED_MEDIA_TYPE", "message", "JSON required");
+            } else {
+              String raw =
+                  new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+              @SuppressWarnings("unchecked")
+              Map<String, Object> req = (Map<String, Object>) ContractJson.parse(raw);
+              @SuppressWarnings("unchecked")
+              Map<String, Object> money = (Map<String, Object>) req.get("money");
+              if (req.containsKey("unexpected")) {
+                status = 400;
+                body = Map.of("code", "INVALID_REQUEST", "message", "unknown field");
+              } else if (money != null && !(money.get("amount") instanceof String)) {
+                // Numeric amount – reject with 400
+                status = 400;
+                body = Map.of("code", "INVALID_AMOUNT", "message", "amount must be a string");
+              } else {
+                status = 422;
+                body = Map.of("code", "AM04", "message", "rejected");
+              }
+            }
+          } else {
+            status = 404;
+            body = Map.of("code", "LEG_NOT_FOUND", "message", "not found");
+          }
+          byte[] bytes = ContractJson.write(body).getBytes(StandardCharsets.UTF_8);
+          exchange.getResponseHeaders().add("Content-Type", "application/json");
+          exchange.sendResponseHeaders(status, bytes.length);
+          exchange.getResponseBody().write(bytes);
+          exchange.close();
+        });
+    server.start();
+    var result =
+        new ParticipantVerifier("http://localhost:" + server.getAddress().getPort(), 5000, false)
+            .run();
+    // Phase 8 (index 7) must PASS
+    assertThat(result.phases()).hasSizeGreaterThanOrEqualTo(8);
+    assertThat(result.phases().get(7).name()).isEqualTo("Phase 8: Edge case probes");
+    assertThat(result.phases().get(7).status()).isEqualTo("PASS");
   }
 }

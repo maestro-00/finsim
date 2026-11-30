@@ -73,6 +73,7 @@ final class ParticipantVerifier {
     phase("Phase 5: Idempotency conflict", this::conflict);
     phase("Phase 6: Business rejections", this::rejections);
     phase("Phase 7: Leg status query", this::status);
+    phase("Phase 8: Edge case probes", this::edgeCases);
     return new Result(
         base,
         phases.stream().allMatch(p -> p.status().equals("PASS")),
@@ -102,8 +103,12 @@ final class ParticipantVerifier {
   private void capabilities() {
     Reply r = get("/finsim/v1/institution/capabilities");
     check(r, 200, "capabilities", "Declare supported operations and currencies.");
-    if (r != null && !(r.body().get("institutionType") instanceof String))
-      fail(lastEndpoint + ": capabilities.institutionType must be a string");
+    if (r != null
+        && (!(r.body().get("institutionType") instanceof String institutionType)
+            || !List.of("BANK", "MERCHANT", "PAYMENT_GATEWAY", "CUSTOM").contains(institutionType)))
+      fail(
+          lastEndpoint
+              + ": capabilities.institutionType must be one of BANK, MERCHANT, PAYMENT_GATEWAY, CUSTOM.");
     for (String capability : List.of("ACCOUNT_DEBIT", "ACCOUNT_CREDIT", "STATUS_QUERY"))
       contains(r, "capabilities", capability);
     contains(r, "currencies", "USD");
@@ -204,7 +209,17 @@ final class ParticipantVerifier {
     return send("POST", "/finsim/v1/payments", body, key);
   }
 
+  /** Send a request with an arbitrary HTTP method (used for edge-case probes). */
+  private Reply sendMethod(String method, String path, String body, String key) {
+    return send(method, path, body, key, "application/json");
+  }
+
   private Reply send(String method, String path, String body, String key) {
+    return send(method, path, body, key, "application/json");
+  }
+
+  private Reply send(
+      String method, String path, String body, String key, String requestContentType) {
     String endpoint = base + path;
     lastEndpoint = endpoint;
     try {
@@ -212,14 +227,26 @@ final class ParticipantVerifier {
           HttpRequest.newBuilder(URI.create(endpoint))
               .timeout(timeout)
               .header("Accept", "application/json");
-      if (body == null) builder.GET();
-      else
+      if (body == null) {
+        builder.GET();
+      } else {
         builder
-            .header("Content-Type", "application/json")
+            .header("Content-Type", requestContentType)
             .header("Idempotency-Key", key)
-            .POST(HttpRequest.BodyPublishers.ofString(body));
+            .method(method, HttpRequest.BodyPublishers.ofString(body));
+      }
       HttpResponse<String> response =
           client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+      String contentType = response.headers().firstValue("Content-Type").orElse("").trim();
+      String normalizedContentType = contentType.toLowerCase(java.util.Locale.ROOT);
+      if (!(normalizedContentType.equals("application/json")
+          || normalizedContentType.startsWith("application/json;")))
+        fail(
+            method
+                + " "
+                + endpoint
+                + ": response Content-Type must be application/json, actual="
+                + (contentType.isBlank() ? "<missing>" : contentType));
       if (verbose)
         details.add(
             method
@@ -301,15 +328,72 @@ final class ParticipantVerifier {
     field(r, "direction", direction);
     field(r, "status", status);
     field(r, "provenance", "SYNTHETIC");
-    if (r != null
-        && status.equals("COMPLETED")
-        && (!(r.body().get("participantReference") instanceof String ref) || ref.isBlank()))
-      fail(lastEndpoint + ": participantReference must be populated for completed legs.");
+    if (r != null && status.equals("COMPLETED")) {
+      if (!(r.body().get("participantReference") instanceof String ref) || ref.isBlank())
+        fail(lastEndpoint + ": participantReference must be populated for completed legs.");
+      // Explicit null for reasonCode violates OpenAPI 3.1 'type: string' (non-nullable)
+      if (r.body().containsKey("reasonCode") && r.body().get("reasonCode") == null)
+        fail(
+            lastEndpoint
+                + ": reasonCode must not be serialized as null on COMPLETED legs"
+                + " (OpenAPI schema declares type: string, not nullable).");
+    }
+    if (r != null && status.equals("REJECTED")) {
+      Object rc = r.body().get("reasonCode");
+      if (!(rc instanceof String s) || s.isBlank())
+        fail(lastEndpoint + ": reasonCode must be a non-blank string on REJECTED legs.");
+    }
   }
 
   private void errorShape(Reply r) {
     if (r != null && (!(r.body().get("message") instanceof String message) || message.isBlank()))
       fail(lastEndpoint + ": error.message must be a nonempty string.");
+    if (r != null && (!(r.body().get("code") instanceof String code) || code.isBlank()))
+      fail(lastEndpoint + ": error.code must be a nonempty string.");
+  }
+
+  private void edgeCases() {
+    String numericAmountBody =
+        ContractJson.write(
+            Map.of(
+                "transactionId", id("numeric-amount"),
+                "direction", "CREDIT",
+                "accountReference", "ACC-2",
+                "money", Map.of("amount", 1.00, "currency", "USD"),
+                "reference", "CONFORMANCE",
+                "provenance", "SYNTHETIC"));
+    Reply badAmount =
+        sendMethod("POST", "/finsim/v1/payments", numericAmountBody, key("numeric-amount"));
+    check(badAmount, 400, "numeric-amount probe", "Reject numeric money.amount with HTTP 400.");
+    errorShape(badAmount);
+
+    String unknownFieldBody =
+        ContractJson.write(
+            Map.of(
+                "transactionId", id("unknown-field"),
+                "direction", "CREDIT",
+                "accountReference", "ACC-2",
+                "money", Map.of("amount", "1.00", "currency", "USD"),
+                "reference", "CONFORMANCE",
+                "provenance", "SYNTHETIC",
+                "unexpected", true));
+    Reply unknownField =
+        sendMethod("POST", "/finsim/v1/payments", unknownFieldBody, key("unknown-field"));
+    check(unknownField, 400, "unknown-field probe", "Reject unrecognized request fields.");
+    errorShape(unknownField);
+
+    Reply wrongMethod = sendMethod("PUT", "/finsim/v1/payments", "{}", key("put-probe"));
+    check(wrongMethod, 405, "PUT-method probe", "Reject unsupported HTTP method with HTTP 405.");
+    errorShape(wrongMethod);
+
+    Reply wrongMediaType =
+        send("POST", "/finsim/v1/payments", "{}", key("media-type-probe"), "text/plain");
+    check(
+        wrongMediaType,
+        415,
+        "media-type probe",
+        "Reject unsupported request media types with HTTP 415.");
+    errorShape(wrongMediaType);
   }
 
   private void fail(String text) {
