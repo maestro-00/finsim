@@ -210,7 +210,7 @@ finsim networks --id sandbox
 
 ### Validate Participant Compliance
 
-FinSim includes a conformance test engine that checks participant banks against the 7-phase contract suite:
+FinSim includes a conformance test engine that checks participant banks against the contract suite, including edge-case probes:
 
 ```bash
 finsim verify --url http://localhost:9001
