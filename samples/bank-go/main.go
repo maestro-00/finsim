@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strings"
 )
 
 const maxBodyBytes = 1 << 20
@@ -26,6 +27,11 @@ func NewHandler(bank *Bank) http.Handler {
 		})
 	})
 	mux.HandleFunc("POST /finsim/v1/payments", func(w http.ResponseWriter, r *http.Request) {
+		contentType := strings.ToLower(strings.TrimSpace(strings.SplitN(r.Header.Get("Content-Type"), ";", 2)[0]))
+		if contentType != "application/json" {
+			writeResponse(w, errorResponse(415, "UNSUPPORTED_MEDIA_TYPE", "Content-Type must be application/json."))
+			return
+		}
 		key := r.Header.Get("Idempotency-Key")
 		if len(key) < 8 || len(key) > 128 {
 			writeResponse(w, errorResponse(400, "MISSING_IDEMPOTENCY_KEY",

@@ -268,7 +268,14 @@ def capabilities() -> Capabilities:
 
 
 @app.post("/finsim/v1/payments")
-def create_payment(request: PaymentLegRequest, idempotency_key: str | None = Header(default=None, alias="Idempotency-Key")) -> Response:
+def create_payment(
+    request: PaymentLegRequest,
+    raw_request: Request,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+) -> Response:
+    content_type = raw_request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+    if content_type != "application/json":
+        return contract_error("UNSUPPORTED_MEDIA_TYPE", "Content-Type must be application/json.", 415)
     status, body = bank.apply(idempotency_key, request)
     return JSONResponse(status_code=status, content=body)
 

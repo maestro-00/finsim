@@ -4,6 +4,7 @@ import io.github.mhnuk2007.finsim.samples.bank.Contract.ErrorBody;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -24,6 +25,12 @@ class ApiExceptionHandler {
   ResponseEntity<ErrorBody> badRequest(Exception e) {
     return ResponseEntity.badRequest()
         .body(new ErrorBody("INVALID_REQUEST", "Malformed or incomplete request."));
+  }
+
+  @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+  ResponseEntity<ErrorBody> unsupportedMediaType(HttpMediaTypeNotSupportedException e) {
+    return ResponseEntity.status(HttpStatus.UNSUPPORTED_MEDIA_TYPE)
+        .body(new ErrorBody("UNSUPPORTED_MEDIA_TYPE", "Content-Type must be application/json."));
   }
 
   @ExceptionHandler({NoResourceFoundException.class, NoHandlerFoundException.class})

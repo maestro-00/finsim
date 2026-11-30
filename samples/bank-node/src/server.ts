@@ -12,6 +12,7 @@ export function buildApp(bank = new Bank()): FastifyInstance {
   app.setErrorHandler((err: FastifyError, _request, reply) => {
     if (err.statusCode === 404) return reply.code(404).send(endpointNotFound);
     if (err.statusCode === 400) return reply.code(400).send(invalid());
+    if (err.statusCode === 415) return reply.code(415).send(invalid("Content-Type must be application/json."));
     app.log.error(err);
     return reply.code(500).send({ code: "INTERNAL_ERROR", message: "Internal server error." });
   });
