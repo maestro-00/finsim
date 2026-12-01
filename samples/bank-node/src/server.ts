@@ -1,3 +1,5 @@
+import { realpathSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 import Fastify, { type FastifyError, type FastifyInstance } from "fastify";
 import type { PaymentLegRequest, Direction, ErrorBody } from "./types.js";
 import { Bank } from "./bank.js";
@@ -34,7 +36,9 @@ export function buildApp(bank = new Bank()): FastifyInstance {
   return app;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+const entryUrl = process.argv[1] ? pathToFileURL(realpathSync(process.argv[1])).href : undefined;
+
+if (entryUrl && import.meta.url === entryUrl) {
   const port = Number.parseInt(process.env.PORT ?? "9012", 10);
   buildApp().listen({ host: "0.0.0.0", port }).catch((error) => { console.error(error); process.exit(1); });
 }

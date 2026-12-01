@@ -16,8 +16,15 @@ npm ci
 The default port is `9012`; override it with `PORT`:
 
 ```bash
+npm run build        # optional: npm start runs this automatically
 npm start
 PORT=9010 npm start
+```
+
+On PowerShell:
+
+```powershell
+$env:PORT=9010; npm start
 ```
 
 Seeded accounts are `ACC-1` (USD 1000.00), `ACC-2` (USD 250.00), and `ACC-CLOSED` (closed).

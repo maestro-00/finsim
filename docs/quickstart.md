@@ -112,8 +112,11 @@ FinSim also provides a standalone Node.js / TypeScript participant bank on port 
 ```bash
 cd samples/bank-node
 npm ci
-npm start                  # starts on port 9012 (or PORT=9010 npm start)
+npm run build              # optional: npm start runs this automatically
+npm start                  # starts on port 9012
 ```
+
+On PowerShell, use `$env:PORT=9010; npm start` to override the port.
 
 ### Option D: Go Sample Bank
 
