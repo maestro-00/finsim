@@ -60,6 +60,11 @@ describe("Bank ledger", () => {
     expect(bank.apply("shape-005", { ...leg("shape"), money: { amount: "1.00", currency: "USD", extra: true } }).body).toMatchObject({ code: "INVALID_REQUEST" });
   });
 
+  it.each(["transactionId", "accountReference", "reference"] as const)("rejects whitespace-only %s", (field) => {
+    const request = { ...leg("spaces"), [field]: "   " };
+    expect(new Bank().apply("spaces-001", request).body).toMatchObject({ code: "INVALID_REQUEST" });
+  });
+
   it("serializes same-key concurrent calls into one financial effect", async () => {
     const bank = new Bank();
     const results = await Promise.all(Array.from({ length: 20 }, () => Promise.resolve(bank.apply("concurrent-1", leg("concurrent", "DEBIT", "100.00")))));

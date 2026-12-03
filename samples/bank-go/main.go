@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"time"
 )
 
 const maxBodyBytes = 1 << 20
@@ -112,5 +113,13 @@ func main() {
 	}
 	addr := ":" + port
 	log.Printf("FinSim Go sample bank listening on %s", addr)
-	log.Fatal(http.ListenAndServe(addr, NewHandler(NewBank())))
+	server := &http.Server{
+		Addr:              addr,
+		Handler:           NewHandler(NewBank()),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      10 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+	log.Fatal(server.ListenAndServe())
 }

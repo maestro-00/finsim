@@ -113,10 +113,10 @@ export class Bank {
     const body = request as Record<string, unknown>;
     const allowed = new Set(["transactionId", "direction", "accountReference", "money", "reference", "reversalOf", "provenance"]);
     if (Object.keys(body).some((key) => !allowed.has(key))) return "Request contains unknown fields.";
-    if (typeof body.transactionId !== "string" || !body.transactionId || body.transactionId.length > 128) return "transactionId is required (up to 128 characters).";
+    if (typeof body.transactionId !== "string" || !body.transactionId.trim() || body.transactionId.length > 128) return "transactionId is required (up to 128 characters).";
     if (body.direction !== "DEBIT" && body.direction !== "CREDIT") return "direction is required (DEBIT or CREDIT).";
-    if (typeof body.accountReference !== "string" || !body.accountReference) return "accountReference is required.";
-    if (typeof body.reference !== "string" || body.reference.length > 140) return "reference is required (up to 140 characters).";
+    if (typeof body.accountReference !== "string" || !body.accountReference.trim()) return "accountReference is required.";
+    if (typeof body.reference !== "string" || !body.reference.trim() || body.reference.length > 140) return "reference is required (up to 140 characters).";
     if (!body.money || typeof body.money !== "object" || Array.isArray(body.money)) return "money is required.";
     const money = body.money as Record<string, unknown>;
     if (Object.keys(money).some((key) => key !== "amount" && key !== "currency")) return "money contains unknown fields.";

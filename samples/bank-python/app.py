@@ -191,7 +191,7 @@ class Bank:
         self._sequence += 1
         record = LegRecord(request, LegStatus.COMPLETED, f"bank-python-{self._sequence}")
         self._legs[leg_key] = record
-        return 201, record.result().model_dump(mode="json")
+        return 201, record.result().model_dump(mode="json", exclude_none=True)
 
     def _reject(
         self,
@@ -210,11 +210,13 @@ class Bank:
 
     @staticmethod
     def _validate(request: PaymentLegRequest) -> str | None:
-        if not request.transactionId or len(request.transactionId) > 128:
+        if not request.transactionId.strip() or len(request.transactionId) > 128:
             return "transactionId is required (up to 128 characters)."
-        if not request.accountReference:
+        if not request.accountReference.strip():
             return "accountReference is required."
-        if not request.money.amount or not re.fullmatch(r"\d+(\.\d{1,8})?", request.money.amount):
+        if not request.reference.strip():
+            return "reference is required."
+        if not request.money.amount or not re.fullmatch(r"\d+(\.\d{1,8})?", request.money.amount, re.ASCII):
             return "money.amount must be a decimal string."
         if not re.fullmatch(r"[A-Z]{3}", request.money.currency):
             return "money.currency must be three uppercase letters."
@@ -239,6 +241,17 @@ bank = Bank()
 
 def contract_error(code: str, message: str, status_code: int = 400) -> JSONResponse:
     return JSONResponse(status_code=status_code, content=ErrorBody(code=code, message=message).model_dump())
+
+
+@app.middleware("http")
+async def require_json_for_payment(request: Request, call_next):
+    if request.method == "POST" and request.url.path == "/finsim/v1/payments":
+        content_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+        if content_type != "application/json":
+            return contract_error(
+                "UNSUPPORTED_MEDIA_TYPE", "Content-Type must be application/json.", 415
+            )
+    return await call_next(request)
 
 
 @app.exception_handler(RequestValidationError)
@@ -288,7 +301,7 @@ def get_payment(
     result = bank.status(transaction_id, leg)
     if result is None:
         return contract_error("LEG_NOT_FOUND", "This institution has no record of that leg.", 404)
-    return JSONResponse(status_code=200, content=result.model_dump(mode="json"))
+    return JSONResponse(status_code=200, content=result.model_dump(mode="json", exclude_none=True))
 
 
 if __name__ == "__main__":

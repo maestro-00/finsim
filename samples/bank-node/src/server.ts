@@ -10,11 +10,24 @@ const endpointNotFound: ErrorBody = { code: "NOT_FOUND", message: "Endpoint not 
 
 export function buildApp(bank = new Bank()): FastifyInstance {
   const app = Fastify({ logger: true });
-  app.setNotFoundHandler((_request, reply) => reply.code(404).send(endpointNotFound));
+  app.setNotFoundHandler((request, reply) => {
+    const path = request.url.split("?", 1)[0] ?? request.url;
+    const allowedMethod = path === "/finsim/v1/institution/health" || path === "/finsim/v1/institution/capabilities"
+      ? "GET"
+      : path === "/finsim/v1/payments"
+        ? "POST"
+        : /^\/finsim\/v1\/payments\/[^/]+$/.test(path)
+          ? "GET"
+          : undefined;
+    if (allowedMethod && request.method !== allowedMethod) {
+      return reply.code(405).send(invalid("Method not allowed."));
+    }
+    return reply.code(404).send(endpointNotFound);
+  });
   app.setErrorHandler((err: FastifyError, _request, reply) => {
     if (err.statusCode === 404) return reply.code(404).send(endpointNotFound);
     if (err.statusCode === 400) return reply.code(400).send(invalid());
-    if (err.statusCode === 415) return reply.code(415).send(invalid("Content-Type must be application/json."));
+    if (err.statusCode === 415) return reply.code(415).send({ code: "UNSUPPORTED_MEDIA_TYPE", message: "Content-Type must be application/json." });
     app.log.error(err);
     return reply.code(500).send({ code: "INTERNAL_ERROR", message: "Internal server error." });
   });
@@ -26,6 +39,10 @@ export function buildApp(bank = new Bank()): FastifyInstance {
     currencies: ["USD"],
   }));
   app.post<{ Headers: { "idempotency-key"?: string }; Body: PaymentLegRequest }>("/finsim/v1/payments", async (request, reply) => {
+    const contentType = request.headers["content-type"]?.split(";", 1)[0]?.trim().toLowerCase();
+    if (contentType !== "application/json") {
+      return reply.code(415).send({ code: "UNSUPPORTED_MEDIA_TYPE", message: "Content-Type must be application/json." });
+    }
     const outcome = bank.apply(request.headers["idempotency-key"], request.body);
     return reply.code(outcome.status).send(outcome.body);
   });

@@ -20,6 +20,20 @@ describe("participant HTTP contract", () => {
     expect(response.json()).toEqual({ code: "NOT_FOUND", message: "Endpoint not found." });
   });
 
+  it("returns JSON 405 for unsupported methods on known routes", async () => {
+    const app = buildApp(); apps.push(app);
+    const response = await app.inject({ method: "DELETE", url: "/finsim/v1/payments" });
+    expect(response.statusCode).toBe(405);
+    expect(response.json()).toEqual({ code: "INVALID_REQUEST", message: "Method not allowed." });
+  });
+
+  it("uses the shared unsupported media type error code", async () => {
+    const app = buildApp(); apps.push(app);
+    const response = await app.inject({ method: "POST", url: "/finsim/v1/payments", headers: { "content-type": "text/plain", "Idempotency-Key": "media-001" }, payload: "{}" });
+    expect(response.statusCode).toBe(415);
+    expect(response.json()).toMatchObject({ code: "UNSUPPORTED_MEDIA_TYPE" });
+  });
+
   it("keeps thrown HTTP 404 errors separate from missing payment legs", async () => {
     const app = buildApp(); apps.push(app);
     app.get("/test-http-error", async () => { throw Object.assign(new Error("Not found"), { statusCode: 404 }); });

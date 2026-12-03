@@ -52,6 +52,7 @@ def test_debit_credit_and_status():
     status = client.get("/finsim/v1/payments/tx-1?leg=DEBIT")
     assert status.status_code == 200
     assert status.json() == debit.json()
+    assert "reasonCode" not in debit.json()
 
 
 def test_rejections_are_remembered_and_balances_are_unchanged():
@@ -89,6 +90,16 @@ def test_validation_and_not_found_errors():
     assert invalid_leg.status_code == 400 and invalid_leg.json()["code"] == "INVALID_REQUEST"
 
 
+def test_unsupported_content_type_returns_contract_415():
+    response = client.post(
+        "/finsim/v1/payments",
+        headers={"Idempotency-Key": "media-001", "Content-Type": "text/plain"},
+        content="{}",
+    )
+    assert response.status_code == 415
+    assert response.json()["code"] == "UNSUPPORTED_MEDIA_TYPE"
+
+
 def test_amount_currency_and_key_validation():
     invalid_amount = client.post(
         "/finsim/v1/payments",
@@ -101,10 +112,25 @@ def test_amount_currency_and_key_validation():
         json={**payload(), "money": {"amount": "1.00", "currency": "EUR"}},
     )
     short_key = client.post("/finsim/v1/payments", headers={"Idempotency-Key": "short"}, json=payload())
+    unicode_digits = client.post(
+        "/finsim/v1/payments", headers={"Idempotency-Key": "unicode-01"}, json=payload(amount="١.٠٠")
+    )
     assert invalid_amount.status_code == 400
+    assert unicode_digits.status_code == 400
     assert unsupported_currency.status_code == 422
     assert unsupported_currency.json()["code"] == "AM03"
     assert short_key.status_code == 400
+
+
+@pytest.mark.parametrize("field", ["transactionId", "accountReference", "reference"])
+def test_whitespace_only_identifiers_are_rejected(field):
+    values = {"transactionId": "tx-space", "accountReference": "ACC-1", "reference": "TEST"}
+    values[field] = "   "
+    response = client.post(
+        "/finsim/v1/payments", headers={"Idempotency-Key": "whitespace-01"}, json=payload(**values)
+    )
+    assert response.status_code == 400
+    assert response.json()["code"] == "INVALID_REQUEST"
 
 
 def test_reversal_restores_balance_once_and_validates_original_debit():

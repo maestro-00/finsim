@@ -114,6 +114,28 @@ class ContractHttpTest {
   }
 
   @Test
+  void unknownFieldsAndNumericAmountsAreRejected() throws Exception {
+    String tx = unique("tx");
+    String unknownField =
+        leg(tx, "DEBIT", "ACC-1", "1.00")
+            .replace("\"provenance\"", "\"extra\":true,\"provenance\"");
+    HttpResponse<String> unknown = post(unique("key"), unknownField);
+    HttpResponse<String> numericAmount =
+        post(
+            unique("key"),
+            """
+        {"transactionId":"%s","direction":"DEBIT","accountReference":"ACC-1",
+        "money":{"amount":1.00,"currency":"USD"},"reference":"TEST","provenance":"SYNTHETIC"}
+        """
+                .formatted(unique("numeric")));
+
+    assertThat(unknown.statusCode()).isEqualTo(400);
+    assertThat((String) JsonPath.read(unknown.body(), "$.code")).isEqualTo("INVALID_REQUEST");
+    assertThat(numericAmount.statusCode()).isEqualTo(400);
+    assertThat((String) JsonPath.read(numericAmount.body(), "$.code")).isEqualTo("INVALID_REQUEST");
+  }
+
+  @Test
   void aBusinessRejectionIs422WithAReasonCodeAndIsQueryableAsRejected() throws Exception {
     String tx = unique("tx");
 
