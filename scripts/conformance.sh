@@ -4,6 +4,7 @@
 set -euo pipefail
 
 BASE="${1:-http://localhost:9001}"
+BASE="${BASE%/}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 RUN="$(date +%s)"
 

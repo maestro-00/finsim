@@ -72,7 +72,7 @@ Every error body is `{"code": "...", "message": "..."}`.
 | `03-rejections.hurl` | `AC01`, `AC04`, `AM02`, `AM03`, `AM04` |
 | `04-status-query.hurl` | Status of applied, rejected, and never-received legs |
 | `05-reversal.hurl` | Reversal, double reversal, mismatched reversal |
-| `06-validation.hurl` | Malformed bodies, provenance, bad query parameters |
+| `06-validation.hurl` | Malformed bodies, strict JSON validation, provenance, bad query parameters, unsupported methods/media types, and duplicate legs |
 
 ## Adding checks
 
