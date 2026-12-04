@@ -32,7 +32,7 @@ Timeouts, duplicate requests, and uncertain outcomes are the hardest parts of pa
 | Build scaffold: Gradle modules, CI, module-boundary checks, CLI skeleton | Done |
 | Database baseline: PostgreSQL + Flyway migrations, Testcontainers | Done |
 | Transfer domain: aggregate root, state machine, append-only history | Done |
-| Institution registry: registration, static sandbox network, seed data, CLI | Done |
+| Institution registry: registration, custom network creation (HTTP and CLI), sandbox seed data | Done |
 | Sample bank (Java): in-memory bank implementing participant contract | Done (`samples/bank-java`, validated & 404/405 JSON errors in [#184](https://github.com/mhnuk2007/finsim/pull/184), strict JSON validation in [#237](https://github.com/mhnuk2007/finsim/pull/237)) |
 | Sample bank (Python): in-memory bank implementing participant contract | Done (`samples/bank-python`, validation & 415/`exclude_none` parity in [#237](https://github.com/mhnuk2007/finsim/pull/237)) |
 | Sample bank (Node.js/TypeScript): in-memory bank implementing participant contract | Done (`samples/bank-node`, Windows startup in [#228](https://github.com/mhnuk2007/finsim/pull/228), 405/415 & blank-field parity in [#237](https://github.com/mhnuk2007/finsim/pull/237)) |

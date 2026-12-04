@@ -6,7 +6,7 @@ The registry knows which institutions exist, what they declared they can do, whe
 
 - **Institution:** an independently owned service (`id`, `name`, `type`, `baseUrl`, declared `capabilities`). Registering one does not run any of its code; FinSim only calls its contract endpoints.
 - **Capability:** `ACCOUNT_DEBIT`, `ACCOUNT_CREDIT`, `STATUS_QUERY`. FinSim routes a call only to an institution that declared the matching capability.
-- **Network:** a controlled environment with member institutions and currencies. Milestone 1 ships one seeded network, `sandbox` (USD only).
+- **Network:** a controlled environment with member institutions and currencies. The seeded network is `sandbox` (USD only); custom networks can be created through the API or CLI.
 - **Scheme:** the rules a network applies. Milestone 1 has one hardcoded scheme, `sandbox-v1`, with one workflow, `wf.transfer.v1` (debit, then credit).
 
 Everything is labeled `"provenance": "SYNTHETIC"`.
@@ -18,6 +18,7 @@ Everything is labeled `"provenance": "SYNTHETIC"`.
 | `POST /api/v1/institutions` | Register an institution. Idempotent by `id`: identical request returns `200`; a different definition for the same id returns `409`. First registration returns `201`. |
 | `GET /api/v1/institutions` | List institutions |
 | `GET /api/v1/institutions/{id}` | One institution (`404` if unknown) |
+| `POST /api/v1/networks` | Create a network. First creation returns `201`, matching definition returns `200`, conflicting definition returns `409`. |
 | `GET /api/v1/networks` | List networks |
 | `GET /api/v1/networks/{networkId}` | One network, with `memberIds`, `currencies`, and `scheme` |
 | `GET /api/v1/networks/{networkId}/directory` | Participant directory discovery: active members, base URLs, and capabilities |
@@ -29,11 +30,34 @@ Errors always look like `{"code": "...", "message": "..."}`:
 
 | Code | HTTP | When |
 |---|---|---|
-| `INVALID_INSTITUTION` | 400 | Bad id, missing name or capabilities, or a rejected `baseUrl` |
-| `INVALID_REQUEST` | 400 | Malformed JSON |
+| `INVALID_INSTITUTION` | 400 | Bad id, missing/invalid name, currencies or capabilities, or a rejected `baseUrl` |
+| `INVALID_REQUEST` | 400 | Malformed or missing request body |
 | `INSTITUTION_NOT_FOUND`, `NETWORK_NOT_FOUND` | 404 | Unknown id |
-| `INSTITUTION_ALREADY_EXISTS` | 409 | Same id, different definition |
+| `INSTITUTION_ALREADY_EXISTS`, `NETWORK_ALREADY_EXISTS` | 409 | Same id, different definition |
 | `INSTITUTION_SUSPENDED`, `NOT_A_MEMBER`, `CAPABILITY_NOT_SUPPORTED` | 422 | Raised by routing checks inside FinSim |
+
+## Creating a custom network
+
+```bash
+curl -X POST http://localhost:8080/api/v1/networks \
+  -H 'Content-Type: application/json' \
+  -d '{"id":"custom-net","name":"Custom Network","currencies":["USD","EUR"]}'
+```
+
+All three fields are required. IDs must match `[a-z0-9][a-z0-9-]{1,62}`
+(2–63 characters). Names must be non-blank and at most 100 characters before
+trimming. Currencies must be a non-empty array of three uppercase letters per entry.
+Names are stored trimmed; currencies are compared as a set, ignoring order and duplicates.
+An identical repeat returns the current network, including any members added since creation.
+A different name or currency set for an existing ID returns `409 NETWORK_ALREADY_EXISTS`
+and leaves the existing definition and membership intact. Concurrent requests for a new ID
+create exactly one network: the winner returns `201`, and the others return `200` for
+a matching definition or `409` for a different definition. No `Idempotency-Key` is needed.
+New networks have empty membership, the existing `sandbox-v1` scheme, and `SYNTHETIC` provenance.
+
+The shared production administration guard is tracked in [#177](https://github.com/mhnuk2007/finsim/issues/177).
+Network creation will use that guard when it is available; this endpoint currently has the same
+unauthenticated administration behavior as institution registration.
 
 ## CLI
 
@@ -44,6 +68,7 @@ finsim institutions                  # list
 finsim institutions --id my-bank     # show one
 finsim join --network sandbox --institution my-bank
 finsim networks --id sandbox
+finsim networks create --id custom-net --name "Custom Network" --currencies USD,EUR
 finsim directory --network sandbox   # participant directory discovery
 finsim networks --id sandbox --directory   # requires non-blank --id (#169)
 ```
@@ -90,4 +115,4 @@ Institution URLs are attacker-controllable input, so they are validated by `Base
 
 ## Not built yet
 
-Removing members and institution status updates (tracked in [#194](https://github.com/mhnuk2007/finsim/issues/194)), creating custom networks via `POST /api/v1/networks` (tracked in [#205](https://github.com/mhnuk2007/finsim/issues/205)), per-institution credentials, and configurable schemes. (Participant contract verification is available via `finsim verify --url <url>`, closed #25; dynamic participant directory discovery is available via `GET /api/v1/networks/{networkId}/directory`, closed #31).
+Removing members and institution status updates (tracked in [#194](https://github.com/mhnuk2007/finsim/issues/194)), per-institution credentials, and configurable schemes. (Participant contract verification is available via `finsim verify --url <url>`, closed #25; dynamic participant directory discovery is available via `GET /api/v1/networks/{networkId}/directory`, closed #31).
