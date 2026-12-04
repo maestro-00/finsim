@@ -1295,4 +1295,86 @@ class FinSimCliTest {
     assertThat(evt.requestPath()).isEqualTo("/finsim/v1/payments");
     assertThat(evt.durationMs()).isEqualTo(12L);
   }
+
+  @Test
+  void networksCreateSendsEscapedDefinitionAndPrintsCreatedResponse() throws Exception {
+    String response = "{\"id\":\"custom-net\",\"provenance\":\"SYNTHETIC\"}";
+    String url = stubFinSim(201, response);
+    Result result =
+        run(
+            "networks",
+            "create",
+            "--finsim",
+            url,
+            "--id",
+            "custom-net",
+            "--name",
+            "Custom \"Network\"\\\n",
+            "--currencies",
+            "USD, EUR",
+            "--json");
+    assertThat(result.exit()).isZero();
+    assertThat(result.err()).isEmpty();
+    assertThat(result.out()).isEqualTo(response + System.lineSeparator());
+    assertThat(lastMethod.get()).isEqualTo("POST");
+    assertThat(lastPath.get()).isEqualTo("/api/v1/networks");
+    assertThat(lastBody.get())
+        .isEqualTo(
+            "{\"id\":\"custom-net\",\"name\":\"Custom \\\"Network\\\"\\\\\\n\",\"currencies\":[\"USD\",\"EUR\"]}");
+    assertThat(lastIdempotencyKey.get()).isNull();
+  }
+
+  @Test
+  void networksCreatePrintsReplayWithShortJsonOption() throws Exception {
+    String response = "{\"id\":\"custom-net\"}";
+    Result result =
+        run(
+            "networks",
+            "create",
+            "--finsim",
+            stubFinSim(200, response),
+            "--id",
+            "custom-net",
+            "--name",
+            "Custom",
+            "--currencies",
+            "USD",
+            "-j");
+    assertThat(result.exit()).isZero();
+    assertThat(result.out()).isEqualTo(response + System.lineSeparator());
+    assertThat(result.err()).isEmpty();
+  }
+
+  @Test
+  void networksCreateReportsConflictOnStderr() throws Exception {
+    Result result =
+        run(
+            "networks",
+            "create",
+            "--finsim",
+            stubFinSim(409, "{\"code\":\"NETWORK_ALREADY_EXISTS\",\"message\":\"Conflict\"}"),
+            "--id",
+            "custom-net",
+            "--name",
+            "Custom",
+            "--currencies",
+            "USD");
+    assertThat(result.exit()).isEqualTo(1);
+    assertThat(result.out()).isEmpty();
+    assertThat(result.err()).contains("409", "NETWORK_ALREADY_EXISTS");
+  }
+
+  @Test
+  void networksCreateRequiresEachDefinitionOption() {
+    for (String[] args :
+        List.of(
+            new String[] {"networks", "create", "--name", "Custom", "--currencies", "USD"},
+            new String[] {"networks", "create", "--id", "custom-net", "--currencies", "USD"},
+            new String[] {"networks", "create", "--id", "custom-net", "--name", "Custom"})) {
+      assertThat(run(args).exit()).isEqualTo(2);
+    }
+    Result help = run("networks", "create", "--help");
+    assertThat(help.exit()).isZero();
+    assertThat(help.out()).contains("--id", "--name", "--currencies", "--finsim", "--json");
+  }
 }

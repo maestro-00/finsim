@@ -191,8 +191,41 @@ public class FinSimCli implements Runnable {
   @Command(
       name = "networks",
       mixinStandardHelpOptions = true,
-      description = "List networks, or show one with --id.")
+      description = "List networks, show one with --id, or create a network.",
+      subcommands = Networks.Create.class)
   static class Networks extends ApiCommand {
+    @Command(
+        name = "create",
+        mixinStandardHelpOptions = true,
+        description = "Create a custom network (idempotent by id).")
+    static class Create extends ApiCommand {
+      @Option(names = "--id", required = true, description = "Network id.")
+      String id;
+
+      @Option(names = "--name", required = true, description = "Display name.")
+      String name;
+
+      @Option(
+          names = "--currencies",
+          required = true,
+          split = ",",
+          description = "Comma-separated currency codes, for example USD,EUR.")
+      List<String> currencies;
+
+      @Override
+      FinSimClient.Response execute(FinSimClient client) throws IOException, InterruptedException {
+        return client.post(
+            "/api/v1/networks",
+            "{\"id\":"
+                + Json.quote(id)
+                + ",\"name\":"
+                + Json.quote(name)
+                + ",\"currencies\":"
+                + Json.array(currencies.stream().map(String::trim).toList())
+                + "}");
+      }
+    }
+
     @Option(names = "--id", description = "Show a single network.")
     String id;
 
