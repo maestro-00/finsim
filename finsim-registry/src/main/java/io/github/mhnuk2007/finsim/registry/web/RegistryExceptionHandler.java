@@ -6,6 +6,7 @@ import io.github.mhnuk2007.finsim.registry.RegistryExceptions.InstitutionAlready
 import io.github.mhnuk2007.finsim.registry.RegistryExceptions.InstitutionNotFound;
 import io.github.mhnuk2007.finsim.registry.RegistryExceptions.InstitutionSuspended;
 import io.github.mhnuk2007.finsim.registry.RegistryExceptions.InvalidInstitution;
+import io.github.mhnuk2007.finsim.registry.RegistryExceptions.NetworkAlreadyExists;
 import io.github.mhnuk2007.finsim.registry.RegistryExceptions.NetworkNotFound;
 import io.github.mhnuk2007.finsim.registry.RegistryExceptions.NotAMember;
 import org.springframework.http.ResponseEntity;
@@ -35,7 +36,7 @@ class RegistryExceptionHandler {
     if (e instanceof InstitutionNotFound || e instanceof NetworkNotFound) {
       return 404;
     }
-    if (e instanceof InstitutionAlreadyExists) {
+    if (e instanceof InstitutionAlreadyExists || e instanceof NetworkAlreadyExists) {
       return 409;
     }
     if (e instanceof NotAMember

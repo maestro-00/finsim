@@ -25,6 +25,14 @@ public final class RegistryExceptions {
     }
   }
 
+  public static class NetworkAlreadyExists extends RegistryException {
+    public NetworkAlreadyExists(String id) {
+      super(
+          "NETWORK_ALREADY_EXISTS",
+          "A network with id '" + id + "' already exists with a different definition.");
+    }
+  }
+
   public static class NetworkNotFound extends RegistryException {
     public NetworkNotFound(String id) {
       super("NETWORK_NOT_FOUND", "No network with id '" + id + "'.");

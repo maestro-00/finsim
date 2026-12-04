@@ -69,19 +69,30 @@ public class Registry {
     return institutions.findById(id).orElseThrow(() -> new InstitutionNotFound(id)).toDomain();
   }
 
+  /** Creates a network, or returns the existing network when its definition matches. */
+  public NetworkCreationResult createNetwork(CreateNetwork command) {
+    if (command == null) {
+      throw new InvalidInstitution("Network definition is required.");
+    }
+    validateNetwork(command.id(), command.currencies());
+    if (command.name() == null || command.name().isBlank() || command.name().length() > 100) {
+      throw new InvalidInstitution("name is required (up to 100 characters).");
+    }
+    // PostgreSQL waits for a competing insert to commit or roll back. Only its winner
+    // initializes currencies; other requests read the committed definition below.
+    boolean created = networks.insertIfAbsent(command.id(), command.name().trim()) == 1;
+    NetworkEntity network = networks.findById(command.id()).orElseThrow();
+    if (created) {
+      network.initializeCurrencies(command.currencies());
+    } else if (!network.sameDefinitionAs(command)) {
+      throw new RegistryExceptions.NetworkAlreadyExists(command.id());
+    }
+    return new NetworkCreationResult(network.toDomain(), created);
+  }
+
   /** Creates the network if it does not exist yet; otherwise returns the existing one. */
   public Network ensureNetwork(String id, String name, Set<String> currencies) {
-    if (id == null || !SLUG.matcher(id).matches()) {
-      throw new InvalidInstitution("Network id must be lowercase letters, digits, and hyphens.");
-    }
-    if (currencies == null || currencies.isEmpty()) {
-      throw new InvalidInstitution("A network needs at least one currency.");
-    }
-    for (String currency : currencies) {
-      if (currency == null || !CURRENCY.matcher(currency).matches()) {
-        throw new InvalidInstitution("Currency must be three uppercase letters: " + currency);
-      }
-    }
+    validateNetwork(id, currencies);
     return networks
         .findById(id)
         .orElseGet(() -> networks.save(NetworkEntity.create(id, name, currencies)))
@@ -171,6 +182,20 @@ public class Registry {
     }
     BaseUrlValidator.validate(
         c.baseUrl(), properties.allowPrivateAddresses(), properties.internalHosts());
+  }
+
+  private void validateNetwork(String id, Set<String> currencies) {
+    if (id == null || !SLUG.matcher(id).matches()) {
+      throw new InvalidInstitution("Network id must be lowercase letters, digits, and hyphens.");
+    }
+    if (currencies == null || currencies.isEmpty()) {
+      throw new InvalidInstitution("A network needs at least one currency.");
+    }
+    for (String currency : currencies) {
+      if (currency == null || !CURRENCY.matcher(currency).matches()) {
+        throw new InvalidInstitution("Currency must be three uppercase letters: " + currency);
+      }
+    }
   }
 
   /** Sorted copy, used by entities when building public records. */

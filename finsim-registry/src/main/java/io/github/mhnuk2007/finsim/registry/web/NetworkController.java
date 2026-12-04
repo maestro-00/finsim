@@ -1,9 +1,11 @@
 package io.github.mhnuk2007.finsim.registry.web;
 
 import io.github.mhnuk2007.finsim.registry.Network;
+import io.github.mhnuk2007.finsim.registry.NetworkCreationResult;
 import io.github.mhnuk2007.finsim.registry.NetworkDirectory;
 import io.github.mhnuk2007.finsim.registry.Registry;
 import java.util.List;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -20,6 +22,12 @@ class NetworkController {
 
   NetworkController(Registry registry) {
     this.registry = registry;
+  }
+
+  @PostMapping
+  ResponseEntity<Network> create(@RequestBody CreateNetworkRequest request) {
+    NetworkCreationResult result = registry.createNetwork(request.toCommand());
+    return ResponseEntity.status(result.created() ? 201 : 200).body(result.network());
   }
 
   @GetMapping

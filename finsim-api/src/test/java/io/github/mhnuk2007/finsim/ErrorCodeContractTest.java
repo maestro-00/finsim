@@ -11,6 +11,7 @@ import io.github.mhnuk2007.finsim.registry.RegistryExceptions.InstitutionAlready
 import io.github.mhnuk2007.finsim.registry.RegistryExceptions.InstitutionNotFound;
 import io.github.mhnuk2007.finsim.registry.RegistryExceptions.InstitutionSuspended;
 import io.github.mhnuk2007.finsim.registry.RegistryExceptions.InvalidInstitution;
+import io.github.mhnuk2007.finsim.registry.RegistryExceptions.NetworkAlreadyExists;
 import io.github.mhnuk2007.finsim.registry.RegistryExceptions.NetworkNotFound;
 import io.github.mhnuk2007.finsim.registry.RegistryExceptions.NotAMember;
 import java.io.IOException;
@@ -42,6 +43,7 @@ class ErrorCodeContractTest {
         new InvalidInstitution("message"),
         new InstitutionNotFound("bank-x"),
         new InstitutionAlreadyExists("bank-x"),
+        new NetworkAlreadyExists("net-x"),
         new NetworkNotFound("net-x"),
         new NotAMember("net-x", "bank-x"),
         new CapabilityNotSupported("bank-x", Capability.values()[0]),

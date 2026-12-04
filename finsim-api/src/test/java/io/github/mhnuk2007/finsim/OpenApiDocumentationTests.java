@@ -9,6 +9,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
 import java.nio.file.Path;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -41,6 +42,14 @@ class OpenApiDocumentationTests {
     HttpResponse<String> response = get("/v3/api-docs");
 
     assertThat(response.statusCode()).isEqualTo(200);
+    Map<String, Object> creationResponses =
+        JsonPath.read(response.body(), "$.paths['/api/v1/networks'].post.responses");
+    assertThat(creationResponses).containsKeys("201", "200", "400", "409");
+    assertThat(
+            JsonPath.<String>read(
+                response.body(),
+                "$.paths['/api/v1/networks'].post.responses['201'].content['application/json'].schema['$ref']"))
+        .isEqualTo("#/components/schemas/Network");
     assertThat(JsonPath.<String>read(response.body(), "$.info.title")).isEqualTo("FinSim API");
     assertThat(JsonPath.<String>read(response.body(), "$.info.version")).isEqualTo("v1");
     assertThat(
@@ -68,6 +77,36 @@ class OpenApiDocumentationTests {
                 response.body(),
                 "$.paths['/api/v1/atm/withdrawals/{transactionId}/confirmations']"))
         .isNotNull();
+  }
+
+  @Test
+  void networkCreationRequestSchemaMatchesValidationAndCurrencySetSemantics() throws Exception {
+    var response = get("/v3/api-docs");
+    assertThat(response.statusCode()).isEqualTo(200);
+    String schema = "$.components.schemas.CreateNetworkRequest";
+    assertThat(JsonPath.<java.util.List<String>>read(response.body(), schema + ".required"))
+        .containsExactlyInAnyOrder("id", "name", "currencies");
+    assertThat(JsonPath.<String>read(response.body(), schema + ".properties.id.pattern"))
+        .isEqualTo("^[a-z0-9][a-z0-9-]{1,62}$");
+    assertThat(JsonPath.<Integer>read(response.body(), schema + ".properties.name.minLength"))
+        .isEqualTo(1);
+    assertThat(JsonPath.<Integer>read(response.body(), schema + ".properties.name.maxLength"))
+        .isEqualTo(100);
+    assertThat(JsonPath.<String>read(response.body(), schema + ".properties.name.pattern"))
+        .isEqualTo("\\S");
+    assertThat(JsonPath.<Integer>read(response.body(), schema + ".properties.currencies.minItems"))
+        .isEqualTo(1);
+    assertThat(
+            JsonPath.<Boolean>read(response.body(), schema + ".properties.currencies.uniqueItems"))
+        .isFalse();
+    assertThat(
+            JsonPath.<String>read(response.body(), schema + ".properties.currencies.items.pattern"))
+        .isEqualTo("^[A-Z]{3}$");
+    assertThat(
+            JsonPath.<String>read(
+                response.body(),
+                "$.paths['/api/v1/networks'].post.requestBody.content['application/json'].schema['$ref']"))
+        .isEqualTo("#/components/schemas/CreateNetworkRequest");
   }
 
   @Test

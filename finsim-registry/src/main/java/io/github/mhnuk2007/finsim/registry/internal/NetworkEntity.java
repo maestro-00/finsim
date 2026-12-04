@@ -1,5 +1,6 @@
 package io.github.mhnuk2007.finsim.registry.internal;
 
+import io.github.mhnuk2007.finsim.registry.CreateNetwork;
 import io.github.mhnuk2007.finsim.registry.Network;
 import io.github.mhnuk2007.finsim.registry.Registry;
 import io.github.mhnuk2007.finsim.registry.Scheme;
@@ -62,6 +63,15 @@ public class NetworkEntity {
     entity.name = name == null || name.isBlank() ? id : name.trim();
     entity.currencies = new HashSet<>(currencies);
     return entity;
+  }
+
+  /** Populates the managed collection after this transaction wins an atomic network insert. */
+  public void initializeCurrencies(Set<String> currencies) {
+    this.currencies.addAll(currencies);
+  }
+
+  public boolean sameDefinitionAs(CreateNetwork command) {
+    return name.equals(command.name().trim()) && currencies.equals(command.currencies());
   }
 
   public void addMember(String institutionId) {

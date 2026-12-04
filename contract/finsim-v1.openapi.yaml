@@ -522,6 +522,42 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
 
   /api/v1/networks:
+    post:
+      tags: [Network API]
+      operationId: createNetwork
+      summary: Create a custom network.
+      description: |
+        Idempotent by id without an Idempotency-Key header. A matching trimmed name and
+        currency set returns the current network with 200, including its members.
+        Currency order and duplicate entries do not affect equality. A different name or
+        currency set for the same id returns 409 NETWORK_ALREADY_EXISTS without changes.
+        New networks have no members and use the sandbox-v1 scheme.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateNetworkRequest" }
+      responses:
+        "201":
+          description: Network created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Network" }
+        "200":
+          description: Matching definition replayed; the current network is returned.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Network" }
+        "400":
+          description: Invalid fields (INVALID_INSTITUTION) or malformed or missing body (INVALID_REQUEST).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: NETWORK_ALREADY_EXISTS; this id has a different name or currency set.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
     get:
       tags: [Network API]
       operationId: listNetworks
@@ -968,6 +1004,31 @@ components:
           minItems: 1
           items: { $ref: "#/components/schemas/Capability" }
 
+    CreateNetworkRequest:
+      type: object
+      required: [id, name, currencies]
+      properties:
+        id:
+          type: string
+          pattern: '^[a-z0-9][a-z0-9-]{1,62}$'
+          description: Lowercase letters, digits, and hyphens; 2 to 63 characters.
+          examples: [custom-net]
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          pattern: '\S'
+          description: Non-blank display name; validated before trimming, then stored trimmed.
+          examples: [Custom Network]
+        currencies:
+          type: array
+          minItems: 1
+          description: Currency set; order and duplicate entries are ignored.
+          items:
+            type: string
+            pattern: '^[A-Z]{3}$'
+            examples: [USD]
+
     AddMemberRequest:
       type: object
       required: [institutionId]
@@ -984,7 +1045,7 @@ components:
             Machine-readable API error code for an HTTP 4xx/5xx response. A transfer that is
             rejected during orchestration is not an Error: it is returned as a Transfer with
             state REJECTED and a reasonCode.
-          examples: [INVALID_REQUEST, MISSING_IDEMPOTENCY_KEY, IDEMPOTENCY_CONFLICT, RECONCILIATION_REQUIRED, TRANSFER_NOT_RESOLVABLE, NOT_FOUND, NETWORK_NOT_FOUND, INVALID_INSTITUTION, INSTITUTION_NOT_FOUND, INSTITUTION_ALREADY_EXISTS, NOT_A_MEMBER, INSTITUTION_SUSPENDED, CAPABILITY_NOT_SUPPORTED]
+          examples: [INVALID_REQUEST, MISSING_IDEMPOTENCY_KEY, IDEMPOTENCY_CONFLICT, RECONCILIATION_REQUIRED, TRANSFER_NOT_RESOLVABLE, NOT_FOUND, NETWORK_NOT_FOUND, INVALID_INSTITUTION, INSTITUTION_NOT_FOUND, INSTITUTION_ALREADY_EXISTS, NETWORK_ALREADY_EXISTS, NOT_A_MEMBER, INSTITUTION_SUSPENDED, CAPABILITY_NOT_SUPPORTED]
         message: { type: string }
         stage: { type: string }
         emittedBy: { type: string, enum: [FINSIM, SOURCE, DESTINATION] }

@@ -30,6 +30,9 @@ public enum ApiErrorCode {
   TRANSFER_NOT_RESOLVABLE(
       "TRANSFER_NOT_RESOLVABLE", "Only transfers in UNKNOWN state can be resolved"),
   NOT_FOUND("NOT_FOUND", "The requested resource was not found"),
+  NETWORK_ALREADY_EXISTS(
+      "NETWORK_ALREADY_EXISTS",
+      "A network with this id already exists with a different definition"),
   NETWORK_NOT_FOUND("NETWORK_NOT_FOUND", "The requested network does not exist"),
   INVALID_INSTITUTION("INVALID_INSTITUTION", "The institution definition is invalid"),
   INSTITUTION_NOT_FOUND("INSTITUTION_NOT_FOUND", "The requested institution does not exist"),

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.mhnuk2007.finsim.registry.Capability;
+import io.github.mhnuk2007.finsim.registry.CreateNetwork;
 import io.github.mhnuk2007.finsim.registry.InstitutionStatus;
 import io.github.mhnuk2007.finsim.registry.InstitutionType;
 import io.github.mhnuk2007.finsim.registry.NetworkDirectory;
@@ -15,6 +16,8 @@ import io.github.mhnuk2007.finsim.registry.RegistryExceptions.InstitutionAlready
 import io.github.mhnuk2007.finsim.registry.RegistryExceptions.InvalidInstitution;
 import io.github.mhnuk2007.finsim.registry.RegistryExceptions.NotAMember;
 import io.github.mhnuk2007.finsim.registry.Scheme;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -140,6 +143,56 @@ class RegistryServiceTests {
   @Test
   void directoryThrowsNetworkNotFoundForUnknownNetwork() {
     assertThatThrownBy(() -> registry.directory("unknown-network"))
+        .isInstanceOf(RegistryExceptions.NetworkNotFound.class);
+  }
+
+  @Test
+  void customNetworkCreationReplaysAndRejectsDifferentDefinitionsWithoutChangingMembers() {
+    String id = uniqueId();
+    var command = new CreateNetwork(id, " Custom ", Set.of("USD", "EUR"));
+    var first = registry.createNetwork(command);
+    assertThat(first.created()).isTrue();
+    assertThat(first.network().name()).isEqualTo("Custom");
+    assertThat(first.network().memberIds()).isEmpty();
+    assertThat(first.network().scheme()).isEqualTo(Scheme.SANDBOX_V1);
+    assertThat(first.network().provenance()).isEqualTo("SYNTHETIC");
+    registry.addMember(id, "bank-a");
+    var replay = registry.createNetwork(new CreateNetwork(id, "Custom", Set.of("EUR", "USD")));
+    assertThat(replay.created()).isFalse();
+    assertThat(replay.network().memberIds()).containsExactly("bank-a");
+    for (var conflict :
+        List.of(
+            new CreateNetwork(id, "Other", command.currencies()),
+            new CreateNetwork(id, "Custom", Set.of("USD")))) {
+      assertThatThrownBy(() -> registry.createNetwork(conflict))
+          .isInstanceOf(RegistryExceptions.NetworkAlreadyExists.class);
+    }
+    assertThat(registry.network(id)).isEqualTo(replay.network());
+    assertThat(registry.networks().stream().filter(n -> n.id().equals(id))).hasSize(1);
+    assertThat(registry.directory(id).participants())
+        .extracting(NetworkDirectory.ParticipantDirectoryEntry::id)
+        .containsExactly("bank-a");
+  }
+
+  @Test
+  void ensureNetworkKeepsItsPermissiveSeedingBehavior() {
+    String id = uniqueId();
+    var first = registry.ensureNetwork(id, null, Set.of("USD"));
+    assertThat(first.name()).isEqualTo(id);
+    assertThat(registry.ensureNetwork(id, "Other", Set.of("EUR"))).isEqualTo(first);
+    String blankId = uniqueId();
+    assertThat(registry.ensureNetwork(blankId, "  ", Set.of("USD")).name()).isEqualTo(blankId);
+  }
+
+  @Test
+  void nullNetworkCommandAndNullCurrencyAreValidated() {
+    assertThatThrownBy(() -> registry.createNetwork(null)).isInstanceOf(InvalidInstitution.class);
+    String id = uniqueId();
+    var currencies = new HashSet<String>();
+    currencies.add(null);
+    assertThatThrownBy(() -> registry.createNetwork(new CreateNetwork(id, "Custom", currencies)))
+        .isInstanceOf(InvalidInstitution.class);
+    assertThatThrownBy(() -> registry.network(id))
         .isInstanceOf(RegistryExceptions.NetworkNotFound.class);
   }
 }
