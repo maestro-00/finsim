@@ -160,7 +160,18 @@ export default function ProductPage() {
                 </tr>
                 <tr>
                   <td className="py-3.5 pr-4 font-medium">
-                    ATM partial-dispense, double-entry ledger, card auth, and snapshot/reset
+                    ATM participant (samples/atm-java), cassette simulation, and partial-dispense reconciliation
+                  </td>
+                  <td className="py-3.5 pr-4 font-mono text-[var(--emerald)]">Available (M2)</td>
+                  <td className="py-3.5">
+                    <Link href="/roadmap" className="text-[var(--accent)] hover:underline">
+                      ADR 0002 / Roadmap
+                    </Link>
+                  </td>
+                </tr>
+                <tr>
+                  <td className="py-3.5 pr-4 font-medium">
+                    Double-entry ledger, card auth, virtual clock HTTP API, and snapshot/reset
                   </td>
                   <td className="py-3.5 pr-4 font-mono text-[var(--amber)]">In Review / Planned (M2)</td>
                   <td className="py-3.5">

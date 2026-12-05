@@ -21,15 +21,24 @@ const AVAILABLE_M1 = [
   "Vite + React 19 Simulation Cockpit (web/) with zero-backend Demo Mode",
 ];
 
-const IN_REVIEW_M2 = [
+const AVAILABLE_M2 = [
   {
-    label: "ATM participant and partial-dispense simulation",
-    href: `${REPO_ISSUES}/33`,
-    refText: "#33",
+    label: "ATM participant (atm-01), cassette simulation, and partial-dispense reconciliation",
+    href: `${REPO_PULLS}/251`,
+    refText: "#33 / #251",
     extra: { label: "ADR 0002 accepted (#178)", href: `${REPO_BLOB}/docs/adr/0002-atm-participant-and-partial-dispense.md` },
   },
   {
-    label: "Virtual clock HTTP API and control guard (core DiscreteVirtualClock shipped in #185)",
+    label: "DiscreteVirtualClock engine, scenario ADVANCE_TIME, and Two-Clocks TraceEvent.virtualAt",
+    href: `${REPO_PULLS}/185`,
+    refText: "#185 / #235",
+    extra: { label: "Virtual Clock architecture", href: `${REPO_BLOB}/docs/architecture/virtual-clock.md` },
+  },
+];
+
+const IN_REVIEW_M2 = [
+  {
+    label: "Virtual clock HTTP API and control guard",
     href: `${REPO_ISSUES}/173`,
     refText: "#173",
     extra: { label: "ADR 0003 in PR #186", href: `${REPO_PULLS}/186` },
@@ -41,7 +50,7 @@ const PLANNED_M2 = [
   { label: "Simulation state snapshot and reset engine", href: `${REPO_ISSUES}/32`, refText: "#32" },
   { label: "Paginated transfer history (GET /api/v1/transfers)", href: `${REPO_ISSUES}/170`, refText: "#170" },
   { label: "Optional ACCOUNT_INQUIRY participant capability", href: `${REPO_ISSUES}/171`, refText: "#171" },
-  { label: "Interactive Cockpit ATM cassette & partial-dispense simulator", href: `${REPO_ISSUES}/179`, refText: "#179" },
+  { label: "Interactive Cockpit ATM cassette & partial-dispense simulator (Live API unblocked by #251)", href: `${REPO_ISSUES}/179`, refText: "#179" },
   { label: "Card authorization, capture, void, expiry, and refund model", href: `${REPO_ISSUES}/204`, refText: "#204" },
   { label: "Hosted production mutating-endpoint hardening", href: `${REPO_ISSUES}/177`, refText: "#177" },
 ];
@@ -80,6 +89,40 @@ export default function RoadmapPage() {
               {AVAILABLE_M1.map((item) => (
                 <li key={item} className="py-3.5 text-base text-[var(--ink)]">
                   {item}
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div>
+            <h2 className="type-heading text-[var(--emerald)]">
+              Available Today: Milestone 2 Foundations &amp; Shipped Capabilities
+            </h2>
+            <ul className="mt-5 border-t border-[var(--border-strong)] divide-y divide-[var(--border)]">
+              {AVAILABLE_M2.map((item) => (
+                <li
+                  key={item.refText}
+                  className="py-3.5 flex flex-wrap items-baseline justify-between gap-3 text-base"
+                >
+                  <span className="text-[var(--ink)]">{item.label}</span>
+                  <span className="font-mono text-sm space-x-3">
+                    <a
+                      href={item.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[var(--accent)] hover:underline"
+                    >
+                      {item.refText}
+                    </a>
+                    <a
+                      href={item.extra.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[var(--muted)] hover:text-[var(--ink)] hover:underline"
+                    >
+                      {item.extra.label}
+                    </a>
+                  </span>
                 </li>
               ))}
             </ul>

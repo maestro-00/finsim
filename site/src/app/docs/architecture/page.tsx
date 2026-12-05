@@ -80,10 +80,11 @@ export default function ArchitectureDocsPage() {
         <h2 className="type-heading">Persistence and local Compose</h2>
         <p className="mt-2 text-[var(--muted)]">
           PostgreSQL 17 stores transfers, append-only state history, registry records, fault rules,
-          and trace events via Flyway migrations. Running{" "}
+          trace events, and ATM withdrawal records via Flyway migrations. Running{" "}
           <code className="font-mono">docker compose up -d</code> boots PostgreSQL 17, the FinSim
-          API, and two Java sample banks (<code className="font-mono">bank-a</code> and{" "}
-          <code className="font-mono">bank-b</code>) seeded into the{" "}
+          API, two Java sample banks (<code className="font-mono">bank-a</code> and{" "}
+          <code className="font-mono">bank-b</code>), and the Java ATM participant (
+          <code className="font-mono">atm-01</code>) seeded into the{" "}
           <code className="font-mono">sandbox</code> network.
         </p>
       </section>

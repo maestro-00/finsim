@@ -9,7 +9,7 @@ Each item below corresponds to an issue in the Milestone 1 roadmap. Status tags:
 ## Foundation
 
 **1. Repo scaffold and build** `[milestone-1]` `[done]`
-Gradle multi-module build (`finsim-core`, `finsim-registry`, `finsim-sim`, `finsim-api`, `finsim-cli`, `sample-bank-java`), Java 21, Spotless formatting, and GitHub Actions CI workflow running build, check, and tests.
+Gradle multi-module build (`finsim-core`, `finsim-registry`, `finsim-sim`, `finsim-api`, `finsim-cli`, `sample-bank-java`, plus `sample-atm-java` added for M2 in [#251](https://github.com/mhnuk2007/finsim/pull/251)), Java 21, Spotless formatting, and GitHub Actions CI workflow running build, check, and tests.
 *Status:* Completed. Clean build and CI pipeline passing.
 
 **2. Module boundary rules** `[milestone-1]` `[done]`
@@ -18,7 +18,7 @@ Add Spring Modulith and ArchUnit checks so modules cannot touch each other's int
 
 **3. Database baseline** `[milestone-1]` `[done]`
 PostgreSQL 17 + Flyway; base migration with common columns (`id`, `created_at`, `updated_at`, `version`); Testcontainers for automated tests, Docker Compose for local development. Strict PostgreSQL parity (no H2 fallback).
-*Status:* Completed. Flyway `V1__baseline.sql`, `V2__registry.sql`, `V3__widen_transfer_amount_scale.sql` (NUMERIC(22, 8) precision, closed [#46](https://github.com/mhnuk2007/finsim/issues/46) in [#66](https://github.com/mhnuk2007/finsim/pull/66)), `V4__add_fault_rule_seed.sql` (closed [#22](https://github.com/mhnuk2007/finsim/issues/22) in [#89](https://github.com/mhnuk2007/finsim/pull/89)), `V5__add_transfer_trace_events.sql` (closed [#23](https://github.com/mhnuk2007/finsim/issues/23) in [#110](https://github.com/mhnuk2007/finsim/pull/110)), and `V6__add_fault_rule_stage_and_behavior.sql` (closed [#189](https://github.com/mhnuk2007/finsim/issues/189) in [#239](https://github.com/mhnuk2007/finsim/pull/239)) verified with Testcontainers and Compose.
+*Status:* Completed. Flyway `V1__baseline.sql`, `V2__registry.sql`, `V3__widen_transfer_amount_scale.sql` (NUMERIC(22, 8) precision, closed [#46](https://github.com/mhnuk2007/finsim/issues/46) in [#66](https://github.com/mhnuk2007/finsim/pull/66)), `V4__add_fault_rule_seed.sql` (closed [#22](https://github.com/mhnuk2007/finsim/issues/22) in [#89](https://github.com/mhnuk2007/finsim/pull/89)), `V5__add_transfer_trace_events.sql` (closed [#23](https://github.com/mhnuk2007/finsim/issues/23) in [#110](https://github.com/mhnuk2007/finsim/pull/110)), `V6__add_fault_rule_stage_and_behavior.sql` (closed [#189](https://github.com/mhnuk2007/finsim/issues/189) in [#239](https://github.com/mhnuk2007/finsim/pull/239)), `V7__add_trace_virtual_at.sql` (closed [#209](https://github.com/mhnuk2007/finsim/issues/209) in [#241](https://github.com/mhnuk2007/finsim/pull/241)), and M2 `V8__add_atm_withdrawals_and_registry_expansion.sql` (closed [#33](https://github.com/mhnuk2007/finsim/issues/33) in [#251](https://github.com/mhnuk2007/finsim/pull/251)) verified with Testcontainers and Compose.
 
 **4. Publish the contract** `[milestone-1]` `[done]`
 Add `contract/finsim-v1.openapi.yaml`, validate it in CI, generate server stubs or models from it.
@@ -144,7 +144,7 @@ Cross-platform developer verification scripts (`scripts/verify.sh`, `scripts/ver
 
 **26. Docker Compose quickstart** `[milestone-1]` `[done]`
 `docker compose up` brings up FinSim, Postgres, both banks, and the seeded network.
-*Status:* Completed in [#19](https://github.com/mhnuk2007/finsim/issues/19) and consolidated by @chaitanya938 in [#247](https://github.com/mhnuk2007/finsim/pull/247) (closing [#202](https://github.com/mhnuk2007/finsim/issues/202)). Multi-stage Dockerfiles for `finsim-api` and `samples/bank-java` (`bank-a` and `bank-b`); root `docker-compose.yml` is the canonical local stack for PostgreSQL 17, `finsim-api` (8080), `bank-a` (9001), and `bank-b` (9002), with the `docker` Spring profile and healthchecks. Optional profiles (`bank-python`, `bank-go`, `bank-node`, `web`) provide containerized Python, Go, and Node sample banks and the Web Cockpit.
+*Status:* Completed in [#19](https://github.com/mhnuk2007/finsim/issues/19) and consolidated by @chaitanya938 in [#247](https://github.com/mhnuk2007/finsim/pull/247) (closing [#202](https://github.com/mhnuk2007/finsim/issues/202)). Multi-stage Dockerfiles for `finsim-api`, `samples/bank-java` (`bank-a` and `bank-b`), and `samples/atm-java` (`atm-01`, added in [#251](https://github.com/mhnuk2007/finsim/pull/251)); root `docker-compose.yml` is the canonical local stack for PostgreSQL 17, `finsim-api` (8080), `bank-a` (9001), `bank-b` (9002), and `atm-01` (9005), with the `docker` Spring profile and healthchecks. Optional profiles (`bank-python`, `bank-go`, `bank-node`, `web`) provide containerized Python, Go, and Node sample banks and the Web Cockpit.
 *Issue:* [#19](https://github.com/mhnuk2007/finsim/issues/19)
 
 **27. Cloud deployment & security hardening** `[milestone-1]` `[done]`

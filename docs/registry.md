@@ -4,8 +4,8 @@ The registry knows which institutions exist, what they declared they can do, whe
 
 ## Concepts
 
-- **Institution:** an independently owned service (`id`, `name`, `type`, `baseUrl`, declared `capabilities`). Registering one does not run any of its code; FinSim only calls its contract endpoints.
-- **Capability:** `ACCOUNT_DEBIT`, `ACCOUNT_CREDIT`, `STATUS_QUERY`. FinSim routes a call only to an institution that declared the matching capability.
+- **Institution:** an independently owned service (`id`, `name`, `type`, `baseUrl`, declared `capabilities` — `BANK`, `MERCHANT`, `PAYMENT_GATEWAY`, `ATM`, or `CUSTOM`). Registering one does not run any of its code; FinSim only calls its contract endpoints.
+- **Capability:** `ACCOUNT_DEBIT`, `ACCOUNT_CREDIT`, `STATUS_QUERY`, `CASH_DISPENSE`. FinSim routes a call only to an institution that declared the matching capability.
 - **Network:** a controlled environment with member institutions and currencies. The seeded network is `sandbox` (USD only); custom networks can be created through the API or CLI.
 - **Scheme:** the rules a network applies. Milestone 1 has one hardcoded scheme, `sandbox-v1`, with one workflow, `wf.transfer.v1` (debit, then credit).
 
@@ -77,7 +77,7 @@ The CLI talks to `http://localhost:8080` by default. Use `--finsim <url>` or the
 
 ## Seed data
 
-On startup FinSim creates the `sandbox` network and registers `bank-a` (`http://localhost:9001`) and `bank-b` (`http://localhost:9002`) as members, matching the Java sample bank's two profiles. The seed is idempotent and never overwrites an institution you changed.
+On startup FinSim creates the `sandbox` network and registers `bank-a` (`http://localhost:9001`) and `bank-b` (`http://localhost:9002`) as members, matching the Java sample bank's two profiles (and also seeds `atm-01` (`http://atm-01:9005`, capabilities `[CASH_DISPENSE, STATUS_QUERY]`) under the `docker` profile). The seed is idempotent and never overwrites an institution you changed.
 
 Configure it under `finsim.registry.seed` in `application.yml`, for example to point at container hostnames in Docker Compose:
 
@@ -105,7 +105,7 @@ Institution URLs are attacker-controllable input, so they are validated by `Base
 - Link-local addresses (including the cloud instance metadata address `169.254.169.254`), unspecified addresses (`0.0.0.0`), and IPv6 link-local (`fe80::/10`) are **always** rejected.
 - Alternative IPv4 representations (dword/integer, 2/3-octet short-form, octal, hex) and IPv4-mapped IPv6 literals (`::ffff:a.b.c.d`) are parsed and evaluated against link-local and loopback rules without issuing external DNS queries.
 - Non-canonical IP formats and invalid numeric hostnames (such as numeric TLDs) are strictly rejected.
-- With `finsim.registry.allow-private-addresses: false`, loopback (`127.0.0.0/8`, `::1`), private RFC 1918 ranges, carrier-grade NAT (`100.64.0.0/10`), IPv6 unique local (`fc00::/7`), and `localhost` (including `*.localhost`) are rejected too unless the exact hostname is listed in `finsim.registry.internal-hosts` (`FINSIM_REGISTRY_INTERNAL_HOSTS`, defaulted to `bank-a,bank-b` under the `docker` profile). The default for `allow-private-addresses` is `true` for local development and `false` under the `prod` profile.
+- With `finsim.registry.allow-private-addresses: false`, loopback (`127.0.0.0/8`, `::1`), private RFC 1918 ranges, carrier-grade NAT (`100.64.0.0/10`), IPv6 unique local (`fc00::/7`), and `localhost` (including `*.localhost`) are rejected too unless the exact hostname is listed in `finsim.registry.internal-hosts` (`FINSIM_REGISTRY_INTERNAL_HOSTS`, defaulted to `bank-a,bank-b,atm-01` under the `docker` profile). The default for `allow-private-addresses` is `true` for local development and `false` under the `prod` profile.
 
 `BaseUrlValidator` evaluates literal addresses and URL syntax at registration time without issuing external DNS queries. When FinSim executes outbound HTTP calls, `ParticipantClient.validateTargetSafety` resolves all host addresses via `InetAddress.getAllByName` and enforces the same shared `IpAddressSupport` rules (including unconditional link-local/metadata blocking, private/ULA/CGNAT blocking, and the `internal-hosts` allowlist).
 

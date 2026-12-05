@@ -18,18 +18,23 @@ FinSim never reads or writes your database. It only knows what your institution 
 | Endpoint | Purpose |
 |---|---|
 | `GET /finsim/v1/institution/health` | Liveness and supported contract versions |
-| `GET /finsim/v1/institution/capabilities` | What you support (`ACCOUNT_DEBIT`, `ACCOUNT_CREDIT`, `STATUS_QUERY`) and currencies |
+| `GET /finsim/v1/institution/capabilities` | What you support (`ACCOUNT_DEBIT`, `ACCOUNT_CREDIT`, `STATUS_QUERY`, `CASH_DISPENSE`) and currencies |
 | `POST /finsim/v1/payments` | Apply one leg, `DEBIT` or `CREDIT`, of a transfer |
 | `GET /finsim/v1/payments/{transactionId}?leg=...` | Report the status of a leg (used to resolve `UNKNOWN`) |
+| `POST /finsim/v1/atm/dispenses` | *(Capability-gated: `CASH_DISPENSE`)* Physically dispense cash at an ATM participant ([ADR 0002](adr/0002-atm-participant-and-partial-dispense.md)) |
+| `GET /finsim/v1/atm/dispenses/{transactionId}` | *(Capability-gated: `CASH_DISPENSE` + `STATUS_QUERY`)* Report physical dispense hardware state and amounts |
 
 ## Network API (FinSim implements)
 
 | Endpoint | Purpose |
 |---|---|
 | `POST /api/v1/networks/{networkId}/transfers` | Start a transfer |
+| `POST /api/v1/networks/{networkId}/atm/withdrawals` | Start an ATM withdrawal (`DEBIT` + `CASH_DISPENSE` + compensating `CREDIT`) |
+| `GET /api/v1/atm/withdrawals/{transactionId}` | Inspect ATM hardware state, dispensed/unfulfilled amounts, and adjustment link |
+| `POST /api/v1/atm/withdrawals/{transactionId}/confirmations` | Deliver an ATM dispense confirmation notification (detects conflicts with `409 ATM_CONFLICTING_OUTCOME`) |
 | `GET /api/v1/transfers/{transactionId}` | State and stage history |
 | `GET /api/v1/transfers/{transactionId}/trace` | Every stage, call, and injected fault |
-| `POST /api/v1/transfers/{transactionId}/resolve` | Resolve an `UNKNOWN` transfer |
+| `POST /api/v1/transfers/{transactionId}/resolve` | Resolve an `UNKNOWN` transfer (supports both bank transfers per [ADR 0001](adr/0001-resolving-unknown-transfers.md) and ATM withdrawals per [ADR 0002](adr/0002-atm-participant-and-partial-dispense.md)) |
 | `POST/GET /api/v1/faults`, `DELETE /api/v1/faults/{faultId}` | Manage fault rules |
 | `POST /api/v1/institutions` | Register an institution (see [docs/registry.md](registry.md)) |
 | `GET /api/v1/institutions` | List registered institutions |

@@ -79,10 +79,11 @@ npm run dev`}
             </h2>
             <p className="mt-2 text-base text-[var(--muted)]">
               Starts PostgreSQL 17 (<code className="font-mono">5433</code>), FinSim Platform API (
-              <code className="font-mono">8080</code>), and Java sample banks{" "}
+              <code className="font-mono">8080</code>), Java sample banks{" "}
               <code className="font-mono">bank-a</code> (<code className="font-mono">9001</code>)
               and <code className="font-mono">bank-b</code> (<code className="font-mono">9002</code>
-              ):
+              ), and Java sample ATM <code className="font-mono">atm-01</code> (
+              <code className="font-mono">9005</code>):
             </p>
             <div className="mt-4">
               <CopyCode code={`docker compose up -d`} />
@@ -97,7 +98,8 @@ npm run dev`}
               <CopyCode
                 code={`curl http://localhost:8080/actuator/health
 curl http://localhost:9001/finsim/v1/institution/health
-curl http://localhost:9002/finsim/v1/institution/health`}
+curl http://localhost:9002/finsim/v1/institution/health
+curl http://localhost:9005/finsim/v1/institution/health`}
               />
             </div>
           </div>

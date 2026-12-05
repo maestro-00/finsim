@@ -1,8 +1,8 @@
 # Quickstart
 
-> **Status: runnable platform baseline (milestone 1 in final release readiness).**
-> The database, FinSim platform API, institution registry, payment transfer orchestration (`POST /api/v1/networks/{networkId}/transfers`), reconciliation resolution (`POST /api/v1/transfers/{id}/resolve`), trace recording (`GET /api/v1/transfers/{id}/trace`), fault injection (`POST/GET/DELETE /api/v1/faults`), property-based chaos testing (#24), CLI commands, Web Simulation Cockpit (`web/`), and four sample banks (Java, Python, Node.js, Go) are **runnable today**.
-> Track detailed issue progress in [milestone-1-issues.md](milestone-1-issues.md).
+> **Status: runnable platform baseline (milestone 1 in final release readiness, plus M2 ATM participant & virtual-clock foundations).**
+> The database, FinSim platform API, institution registry, payment transfer orchestration (`POST /api/v1/networks/{networkId}/transfers`), ATM withdrawal orchestration (`POST /api/v1/networks/{networkId}/atm/withdrawals`), reconciliation resolution (`POST /api/v1/transfers/{id}/resolve`), trace recording (`GET /api/v1/transfers/{id}/trace`), fault injection (`POST/GET/DELETE /api/v1/faults`), property-based chaos testing (#24), CLI commands, Web Simulation Cockpit (`web/`), four sample banks (Java, Python, Node.js, Go), and the Java sample ATM (`atm-01`) are **runnable today**.
+> Track detailed issue progress in [milestone-1-issues.md](milestone-1-issues.md) and [good-first-issues.md](good-first-issues.md).
 
 ---
 
@@ -23,7 +23,7 @@ You can run FinSim either as a full containerized multi-service stack using Dock
 
 ### Option A: Full Multi-Container Stack (Recommended — Zero Local Setup)
 
-To bring up the entire platform — PostgreSQL 17, FinSim API, Bank A, and Bank B — with a single command:
+To bring up the entire platform — PostgreSQL 17, FinSim API, Bank A, Bank B, and Sample ATM (`atm-01`) — with a single command:
 
 ```bash
 docker compose up -d
@@ -33,6 +33,7 @@ This orchestrates:
 - **`postgres`** (PostgreSQL 17, host port `5433`, internal port `5432`)
 - **`bank-a`** (Sample Bank A in Java, port `9001`)
 - **`bank-b`** (Sample Bank B in Java, port `9002`)
+- **`atm-01`** (Sample ATM terminal in Java, port `9005`)
 - **`finsim-api`** (FinSim Platform API, port `8080`, with database and seed endpoints configured)
 
 Verify the stack health:
@@ -42,6 +43,7 @@ docker compose ps
 curl http://localhost:8080/actuator/health
 curl http://localhost:9001/finsim/v1/institution/health
 curl http://localhost:9002/finsim/v1/institution/health
+curl http://localhost:9005/finsim/v1/institution/health
 ```
 
 Optional sample-bank and Cockpit services are available through profiles. Each bank remains independent of the default Java bank routing:
@@ -53,7 +55,7 @@ docker compose --profile bank-node up -d bank-node      # port 9012
 docker compose --profile web up -d finsim-web           # http://localhost:3000
 ```
 
-Each sample bank exposes `/finsim/v1/institution/health`. Register an optional bank with the API and join it to `sandbox` manually when needed. The default stack continues to seed and route transfers through Java `bank-a` and `bank-b`.
+Each sample participant exposes `/finsim/v1/institution/health`. Register an optional bank with the API and join it to `sandbox` manually when needed. The default stack seeds and routes through Java `bank-a`, `bank-b`, and `atm-01`.
 
 ### Option B: Local Gradle Development (Database in Docker)
 
@@ -81,13 +83,13 @@ curl http://localhost:8080/actuator/health
 # {"status":"UP"}
 ```
 
-On startup, Flyway automatically runs database migrations (`V1__baseline.sql`, `V2__registry.sql`, `V3__widen_transfer_amount_scale.sql`, `V4__add_fault_rule_seed.sql`, `V5__add_transfer_trace_events.sql`, `V6__add_fault_rule_stage_and_behavior.sql`, `V7__add_trace_virtual_at.sql`), creates the `sandbox` network (USD), and seeds member institutions `bank-a` and `bank-b`.
+On startup, Flyway automatically runs database migrations (`V1__baseline.sql`, `V2__registry.sql`, `V3__widen_transfer_amount_scale.sql`, `V4__add_fault_rule_seed.sql`, `V5__add_transfer_trace_events.sql`, `V6__add_fault_rule_stage_and_behavior.sql`, `V7__add_trace_virtual_at.sql`, `V8__add_atm_withdrawals_and_registry_expansion.sql`), creates the `sandbox` network (USD), and seeds member institutions (`bank-a`, `bank-b`, plus `atm-01` under the `docker` profile).
 
 ---
 
-## 2. Start the Sample Banks
+## 2. Start the Sample Participants
 
-FinSim includes independent in-memory sample banks implementing the `finsim/v1` participant contract in Java (`samples/bank-java`), Python (`samples/bank-python`), Node.js/TypeScript (`samples/bank-node`), and Go (`samples/bank-go`).
+FinSim includes independent in-memory sample banks implementing the `finsim/v1` participant contract in Java (`samples/bank-java`), Python (`samples/bank-python`), Node.js/TypeScript (`samples/bank-node`), and Go (`samples/bank-go`), plus an independent Java ATM terminal (`samples/atm-java`).
 
 ### Option A: Java Sample Banks (Bank A & Bank B)
 
@@ -137,6 +139,14 @@ cd samples/bank-go
 go run .                   # starts on port 9004 (or PORT=9010 go run .)
 ```
 
+### Option E: Java Sample ATM (`atm-01`)
+
+FinSim also provides a standalone synthetic ATM participant (`samples/atm-java`, implementing `/finsim/v1/atm/*`, cassette note inventories, and hardware fault simulation per [ADR 0002](adr/0002-atm-participant-and-partial-dispense.md)) on port 9005:
+
+```bash
+./gradlew :sample-atm-java:bootRun
+```
+
 ### Verify Participant Endpoints
 
 Verify their participant contract endpoints:
@@ -148,16 +158,19 @@ curl http://localhost:9002/finsim/v1/institution/health
 curl http://localhost:9003/finsim/v1/institution/health
 curl http://localhost:9012/finsim/v1/institution/health
 curl http://localhost:9004/finsim/v1/institution/health
+curl http://localhost:9005/finsim/v1/institution/health
 
 # Capabilities
 curl http://localhost:9001/finsim/v1/institution/capabilities
 curl http://localhost:9003/finsim/v1/institution/capabilities
 curl http://localhost:9012/finsim/v1/institution/capabilities
 curl http://localhost:9004/finsim/v1/institution/capabilities
+curl http://localhost:9005/finsim/v1/institution/capabilities
 
-# Inspect initial synthetic balances (Java banks expose /sample/accounts)
+# Inspect initial synthetic balances & ATM cassettes
 curl http://localhost:9001/sample/accounts
 curl http://localhost:9002/sample/accounts
+curl http://localhost:9005/sample/cassettes
 ```
 
 You can even test a direct idempotent payment leg against Bank A:
