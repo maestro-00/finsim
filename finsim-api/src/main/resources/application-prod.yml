@@ -20,3 +20,5 @@ finsim:
       enabled: ${FINSIM_SEED_ENABLED:true}
   simulation:
     control-enabled: ${FINSIM_SIMULATION_CONTROL_ENABLED:false}
+  platform:
+    admin-enabled: ${FINSIM_PLATFORM_ADMIN_ENABLED:false}
