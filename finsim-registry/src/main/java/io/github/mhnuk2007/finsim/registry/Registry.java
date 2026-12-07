@@ -140,6 +140,29 @@ public class Registry {
     return networks.save(network).toDomain();
   }
 
+  /** Changes whether an institution may participate in routing. */
+  public Institution updateStatus(String institutionId, InstitutionStatus status) {
+    if (status == null) {
+      throw new InvalidInstitution("status must be ACTIVE or SUSPENDED.");
+    }
+    InstitutionEntity institution =
+        institutions
+            .findById(institutionId)
+            .orElseThrow(() -> new InstitutionNotFound(institutionId));
+    institution.setStatus(status);
+    return institutions.save(institution).toDomain();
+  }
+
+  /** Removes a registered institution from a network without deleting either entity. */
+  public void removeMember(String networkId, String institutionId) {
+    NetworkEntity network =
+        networks.findById(networkId).orElseThrow(() -> new NetworkNotFound(networkId));
+    if (!network.removeMember(institutionId)) {
+      throw new RegistryExceptions.MemberNotFound(networkId, institutionId);
+    }
+    networks.save(network);
+  }
+
   /**
    * Routing check: the institution must be an active member of the network and must have declared
    * the capability. FinSim never routes a call to an institution that hasn't declared it.

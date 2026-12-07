@@ -4,6 +4,8 @@
 
 ## 1. How to read this
 
+For implemented registry routes, see the [API catalogue](api-catalogue.md).
+
 - **Committed** milestones (M1 to M3) are what the maintainers are building now, in order.
 - **Horizon** items are planned but unscheduled. They are open for contributors; see `help wanted` and `roadmap` labels.
 - **Backlog** items are ideas that need a design before anyone starts.

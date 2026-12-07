@@ -18,11 +18,17 @@ Everything is labeled `"provenance": "SYNTHETIC"`.
 | `POST /api/v1/institutions` | Register an institution. Idempotent by `id`: identical request returns `200`; a different definition for the same id returns `409`. First registration returns `201`. |
 | `GET /api/v1/institutions` | List institutions |
 | `GET /api/v1/institutions/{id}` | One institution (`404` if unknown) |
+| `PATCH /api/v1/institutions/{id}` | Set status to `ACTIVE` or `SUSPENDED`; suspension blocks subsequent routing. |
 | `POST /api/v1/networks` | Create a network. First creation returns `201`, matching definition returns `200`, conflicting definition returns `409`. |
 | `GET /api/v1/networks` | List networks |
 | `GET /api/v1/networks/{networkId}` | One network, with `memberIds`, `currencies`, and `scheme` |
 | `GET /api/v1/networks/{networkId}/directory` | Participant directory discovery: active members, base URLs, and capabilities |
 | `POST /api/v1/networks/{networkId}/members` | Add `{"institutionId": "..."}` to a network. Idempotent |
+| `DELETE /api/v1/networks/{networkId}/members/{institutionId}` | Remove membership (`204`; `404` if network or membership is missing). |
+
+Registry mutations return `403 ADMIN_DISABLED` when `finsim.platform.admin-enabled=false`.
+It defaults to true for local development and false under the `prod` profile. See the
+[API catalogue](api-catalogue.md) and the [OpenAPI contract](../contract/finsim-v1.openapi.yaml).
 
 Registration is idempotent by its natural key instead of an `Idempotency-Key` header, because it is an administration call rather than a financial mutation.
 
@@ -33,6 +39,8 @@ Errors always look like `{"code": "...", "message": "..."}`:
 | `INVALID_INSTITUTION` | 400 | Bad id, missing/invalid name, currencies or capabilities, or a rejected `baseUrl` |
 | `INVALID_REQUEST` | 400 | Malformed or missing request body |
 | `INSTITUTION_NOT_FOUND`, `NETWORK_NOT_FOUND` | 404 | Unknown id |
+| `MEMBER_NOT_FOUND` | 404 | Membership does not exist |
+| `ADMIN_DISABLED` | 403 | Registry mutations are disabled in the current environment |
 | `INSTITUTION_ALREADY_EXISTS`, `NETWORK_ALREADY_EXISTS` | 409 | Same id, different definition |
 | `INSTITUTION_SUSPENDED`, `NOT_A_MEMBER`, `CAPABILITY_NOT_SUPPORTED` | 422 | Raised by routing checks inside FinSim |
 
@@ -55,9 +63,8 @@ create exactly one network: the winner returns `201`, and the others return `200
 a matching definition or `409` for a different definition. No `Idempotency-Key` is needed.
 New networks have empty membership, the existing `sandbox-v1` scheme, and `SYNTHETIC` provenance.
 
-The shared production administration guard is tracked in [#177](https://github.com/mhnuk2007/finsim/issues/177).
-Network creation will use that guard when it is available; this endpoint currently has the same
-unauthenticated administration behavior as institution registration.
+The shared production administration guard uses `finsim.platform.admin-enabled`
+(`FINSIM_PLATFORM_ADMIN_ENABLED`); hosted production defaults it to false.
 
 ## CLI
 
@@ -66,9 +73,11 @@ finsim register --id my-bank --name "My Bank" --base-url http://localhost:9100 \
   --capabilities ACCOUNT_DEBIT,ACCOUNT_CREDIT,STATUS_QUERY
 finsim institutions                  # list
 finsim institutions --id my-bank     # show one
+finsim institutions status --id my-bank --status SUSPENDED
 finsim join --network sandbox --institution my-bank
 finsim networks --id sandbox
 finsim networks create --id custom-net --name "Custom Network" --currencies USD,EUR
+finsim networks remove-member --network sandbox --institution my-bank
 finsim directory --network sandbox   # participant directory discovery
 finsim networks --id sandbox --directory   # requires non-blank --id (#169)
 ```
@@ -115,4 +124,4 @@ Institution URLs are attacker-controllable input, so they are validated by `Base
 
 ## Not built yet
 
-Removing members and institution status updates (tracked in [#194](https://github.com/mhnuk2007/finsim/issues/194)), per-institution credentials, and configurable schemes. (Participant contract verification is available via `finsim verify --url <url>`, closed #25; dynamic participant directory discovery is available via `GET /api/v1/networks/{networkId}/directory`, closed #31).
+Per-institution credentials and configurable schemes. (Participant contract verification is available via `finsim verify --url <url>`, closed #25; dynamic participant directory discovery is available via `GET /api/v1/networks/{networkId}/directory`, closed #31).

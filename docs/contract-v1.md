@@ -2,6 +2,8 @@
 
 > **Status: Milestone 1 contract (`contract/finsim-v1.openapi.yaml`).** The machine-readable OpenAPI 3.1 spec is [`contract/finsim-v1.openapi.yaml`](../contract/finsim-v1.openapi.yaml) (Spectral-linted in CI, with full transfer and fault `400`/`404`/`409` error response schemas completed in [#182](https://github.com/mhnuk2007/finsim/pull/182)). If this page and the spec disagree, the spec wins. Changes to the contract require an ADR (see [CONTRIBUTING.md](../CONTRIBUTING.md)). For the full cross-milestone index distinguishing implemented endpoints from proposed and planned M2/M3 routes, see [docs/api-catalogue.md](api-catalogue.md).
 
+See the [API catalogue](api-catalogue.md) for the implemented registry routes.
+
 ## The idea
 
 An **institution** is any service you build (a bank, merchant, or gateway) in any language. To join a FinSim network it implements a small HTTP/JSON API, the **participant contract**. FinSim calls that API to move money legs, and exposes its own **network API** for developers and the CLI.
@@ -39,11 +41,13 @@ FinSim never reads or writes your database. It only knows what your institution 
 | `POST /api/v1/institutions` | Register an institution (see [docs/registry.md](registry.md)) |
 | `GET /api/v1/institutions` | List registered institutions |
 | `GET /api/v1/institutions/{id}` | Inspect an institution |
+| `PATCH /api/v1/institutions/{id}` | Suspend or reactivate an institution |
 | `POST /api/v1/networks` | Create a custom network (idempotent by `id`: `201` created, `200` matching replay, `409 NETWORK_ALREADY_EXISTS` on conflict) |
 | `GET /api/v1/networks` | List networks |
 | `GET /api/v1/networks/{networkId}` | Inspect a network and its member institutions |
 | `GET /api/v1/networks/{networkId}/directory` | Dynamic participant directory discovery (active members, base URLs, declared capabilities) |
 | `POST /api/v1/networks/{networkId}/members` | Join an institution to a network |
+| `DELETE /api/v1/networks/{networkId}/members/{institutionId}` | Remove an institution from a network |
 | `GET /api/v1/clock` | Inspect virtual clock state (`virtualNow`, `baseline`, `pendingEvents`, `controlEnabled`) |
 | `POST /api/v1/clock/advance` | Deterministically advance virtual business time (`advanceBy` XOR `advanceTo`; `403 SIMULATION_CONTROL_DISABLED` when disabled in `prod`) |
 

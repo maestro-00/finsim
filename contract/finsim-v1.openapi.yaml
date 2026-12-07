@@ -489,6 +489,11 @@ paths:
               schema: { $ref: "#/components/schemas/Institution" }
         "400":
           $ref: "#/components/responses/BadRequest"
+        "403":
+          description: Registry administration is disabled (`ADMIN_DISABLED`).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "409":
           description: An institution with this id already exists with a different definition.
           content:
@@ -530,6 +535,45 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
+    patch:
+      tags: [Network API]
+      operationId: updateInstitutionStatus
+      summary: Suspend or reactivate an institution.
+      description: |
+        Changes status between ACTIVE and SUSPENDED. Suspended institutions are rejected by
+        subsequent routing checks. Registry mutations return 403 ADMIN_DISABLED when
+        `finsim.platform.admin-enabled` is false (the production default).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateInstitutionStatusRequest" }
+      responses:
+        "200":
+          description: Institution with its updated status.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Institution" }
+        "400":
+          description: Invalid status or malformed request.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "403":
+          description: Registry administration is disabled (`ADMIN_DISABLED`).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          description: No institution with this id.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
 
   /api/v1/networks:
     post:
@@ -560,6 +604,11 @@ paths:
               schema: { $ref: "#/components/schemas/Network" }
         "400":
           description: Invalid fields (INVALID_INSTITUTION) or malformed or missing body (INVALID_REQUEST).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "403":
+          description: Registry administration is disabled (`ADMIN_DISABLED`).
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -633,6 +682,40 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "404":
           description: No network with this id, or no institution with the given id.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "403":
+          description: Registry administration is disabled (`ADMIN_DISABLED`).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/v1/networks/{networkId}/members/{institutionId}:
+    delete:
+      tags: [Network API]
+      operationId: removeMember
+      summary: Remove an institution from a network.
+      description: Removes membership only; it does not delete the institution or existing transfer history.
+      parameters:
+        - name: networkId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: institutionId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "204":
+          description: Membership removed.
+        "403":
+          description: Registry administration is disabled (`ADMIN_DISABLED`).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          description: Network or membership not found.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -980,6 +1063,12 @@ components:
     InstitutionStatus:
       type: string
       enum: [ACTIVE, SUSPENDED]
+
+    UpdateInstitutionStatusRequest:
+      type: object
+      required: [status]
+      properties:
+        status: { $ref: "#/components/schemas/InstitutionStatus" }
 
     Scheme:
       type: object

@@ -78,6 +78,10 @@ public class NetworkEntity {
     memberIds.add(institutionId);
   }
 
+  public boolean removeMember(String institutionId) {
+    return memberIds.remove(institutionId);
+  }
+
   public Network toDomain() {
     return new Network(
         id,

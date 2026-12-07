@@ -47,6 +47,20 @@ public final class RegistryExceptions {
     }
   }
 
+  public static class MemberNotFound extends RegistryException {
+    public MemberNotFound(String networkId, String institutionId) {
+      super(
+          "MEMBER_NOT_FOUND",
+          "Institution '" + institutionId + "' is not a member of network '" + networkId + "'.");
+    }
+  }
+
+  public static class AdminDisabled extends RegistryException {
+    public AdminDisabled() {
+      super("ADMIN_DISABLED", "Registry mutations are disabled in this environment.");
+    }
+  }
+
   public static class CapabilityNotSupported extends RegistryException {
     public CapabilityNotSupported(String institutionId, Capability capability) {
       super(

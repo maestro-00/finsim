@@ -174,10 +174,30 @@ public class FinSimCli implements Runnable {
   @Command(
       name = "institutions",
       mixinStandardHelpOptions = true,
-      description = "List registered institutions, or show one with --id.")
+      description = "List registered institutions, or show one with --id.",
+      subcommands = FinSimCli.Institutions.Status.class)
   static class Institutions extends ApiCommand {
     @Option(names = "--id", description = "Show a single institution.")
     String id;
+
+    @Command(
+        name = "status",
+        mixinStandardHelpOptions = true,
+        description = "Set an institution to ACTIVE or SUSPENDED.")
+    static class Status extends ApiCommand {
+      @Option(names = "--id", required = true, description = "Institution id.")
+      String id;
+
+      @Option(names = "--status", required = true, description = "ACTIVE or SUSPENDED.")
+      String status;
+
+      @Override
+      FinSimClient.Response execute(FinSimClient client) throws IOException, InterruptedException {
+        return client.patch(
+            "/api/v1/institutions/" + FinSimClient.encodePathSegment(id),
+            "{\"status\":" + Json.quote(status) + "}");
+      }
+    }
 
     @Override
     FinSimClient.Response execute(FinSimClient client) throws IOException, InterruptedException {
@@ -192,7 +212,7 @@ public class FinSimCli implements Runnable {
       name = "networks",
       mixinStandardHelpOptions = true,
       description = "List networks, show one with --id, or create a network.",
-      subcommands = Networks.Create.class)
+      subcommands = {Networks.Create.class, Networks.RemoveMember.class})
   static class Networks extends ApiCommand {
     @Command(
         name = "create",
@@ -223,6 +243,27 @@ public class FinSimCli implements Runnable {
                 + ",\"currencies\":"
                 + Json.array(currencies.stream().map(String::trim).toList())
                 + "}");
+      }
+    }
+
+    @Command(
+        name = "remove-member",
+        mixinStandardHelpOptions = true,
+        description = "Remove an institution from a network.")
+    static class RemoveMember extends ApiCommand {
+      @Option(names = "--network", required = true, description = "Network id.")
+      String network;
+
+      @Option(names = "--institution", required = true, description = "Institution id.")
+      String institution;
+
+      @Override
+      FinSimClient.Response execute(FinSimClient client) throws IOException, InterruptedException {
+        return client.delete(
+            "/api/v1/networks/"
+                + FinSimClient.encodePathSegment(network)
+                + "/members/"
+                + FinSimClient.encodePathSegment(institution));
       }
     }
 

@@ -4,8 +4,10 @@ import io.github.mhnuk2007.finsim.registry.Network;
 import io.github.mhnuk2007.finsim.registry.NetworkCreationResult;
 import io.github.mhnuk2007.finsim.registry.NetworkDirectory;
 import io.github.mhnuk2007.finsim.registry.Registry;
+import io.github.mhnuk2007.finsim.registry.internal.RegistryAdminGuard;
 import java.util.List;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -19,13 +21,16 @@ import org.springframework.web.bind.annotation.RestController;
 class NetworkController {
 
   private final Registry registry;
+  private final RegistryAdminGuard adminGuard;
 
-  NetworkController(Registry registry) {
+  NetworkController(Registry registry, RegistryAdminGuard adminGuard) {
     this.registry = registry;
+    this.adminGuard = adminGuard;
   }
 
   @PostMapping
   ResponseEntity<Network> create(@RequestBody CreateNetworkRequest request) {
+    adminGuard.requireAdminEnabled();
     NetworkCreationResult result = registry.createNetwork(request.toCommand());
     return ResponseEntity.status(result.created() ? 201 : 200).body(result.network());
   }
@@ -52,6 +57,7 @@ class NetworkController {
   @PostMapping("/{networkId}/members")
   Network addMember(
       @PathVariable("networkId") String networkId, @RequestBody AddMemberRequest request) {
+    adminGuard.requireAdminEnabled();
     if (request == null
         || request.institutionId() == null
         || request.institutionId().trim().isEmpty()) {
@@ -59,5 +65,14 @@ class NetworkController {
           "institutionId must not be blank.");
     }
     return registry.addMember(networkId, request.institutionId().trim());
+  }
+
+  @DeleteMapping("/{networkId}/members/{institutionId}")
+  ResponseEntity<Void> removeMember(
+      @PathVariable("networkId") String networkId,
+      @PathVariable("institutionId") String institutionId) {
+    adminGuard.requireAdminEnabled();
+    registry.removeMember(networkId, institutionId);
+    return ResponseEntity.noContent().build();
   }
 }

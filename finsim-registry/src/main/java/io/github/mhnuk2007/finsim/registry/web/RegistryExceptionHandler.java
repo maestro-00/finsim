@@ -1,11 +1,13 @@
 package io.github.mhnuk2007.finsim.registry.web;
 
 import io.github.mhnuk2007.finsim.registry.RegistryException;
+import io.github.mhnuk2007.finsim.registry.RegistryExceptions.AdminDisabled;
 import io.github.mhnuk2007.finsim.registry.RegistryExceptions.CapabilityNotSupported;
 import io.github.mhnuk2007.finsim.registry.RegistryExceptions.InstitutionAlreadyExists;
 import io.github.mhnuk2007.finsim.registry.RegistryExceptions.InstitutionNotFound;
 import io.github.mhnuk2007.finsim.registry.RegistryExceptions.InstitutionSuspended;
 import io.github.mhnuk2007.finsim.registry.RegistryExceptions.InvalidInstitution;
+import io.github.mhnuk2007.finsim.registry.RegistryExceptions.MemberNotFound;
 import io.github.mhnuk2007.finsim.registry.RegistryExceptions.NetworkAlreadyExists;
 import io.github.mhnuk2007.finsim.registry.RegistryExceptions.NetworkNotFound;
 import io.github.mhnuk2007.finsim.registry.RegistryExceptions.NotAMember;
@@ -34,6 +36,12 @@ class RegistryExceptionHandler {
       return 400;
     }
     if (e instanceof InstitutionNotFound || e instanceof NetworkNotFound) {
+      return 404;
+    }
+    if (e instanceof AdminDisabled) {
+      return 403;
+    }
+    if (e instanceof MemberNotFound) {
       return 404;
     }
     if (e instanceof InstitutionAlreadyExists || e instanceof NetworkAlreadyExists) {

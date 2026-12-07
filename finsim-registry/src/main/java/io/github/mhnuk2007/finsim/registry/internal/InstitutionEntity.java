@@ -84,6 +84,10 @@ public class InstitutionEntity {
         && capabilities.equals(command.capabilities());
   }
 
+  public void setStatus(InstitutionStatus status) {
+    this.status = status;
+  }
+
   private static String normalizeBaseUrl(String url) {
     if (url == null) {
       return "";

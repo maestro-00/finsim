@@ -28,7 +28,7 @@ Per [`CONTRIBUTING.md`](../CONTRIBUTING.md), an **Architecture Decision Record**
 - **Local-sandbox authentication boundary:** Per [`SECURITY.md`](../SECURITY.md), FinSim's `/api/v1/*` endpoints currently have **no authentication** and must not be exposed directly to untrusted networks without network isolation or an operator guard.
 - **`prod` profile SSRF protection ([`application-prod.yml`](../finsim-api/src/main/resources/application-prod.yml)):** `finsim.registry.allow-private-addresses` defaults to `false` (`FINSIM_REGISTRY_ALLOW_PRIVATE_ADDRESSES=false`), blocking RFC 1918, loopback, CGNAT (`100.64.0.0/10`), IPv6 ULA (`fc00::/7`), and link-local cloud metadata addresses (`169.254.169.254`, `fe80::/10`) while allowing only explicit `FINSIM_REGISTRY_INTERNAL_HOSTS` (see [`docs/deployment-oracle-cloud.md`](deployment-oracle-cloud.md)).
 - **`prod` simulation-control guard ([ADR 0003](adr/0003-virtual-clock-api-and-control-guard.md)):** `finsim.simulation.control-enabled` defaults to `true` locally and `false` in `prod` (`FINSIM_SIMULATION_CONTROL_ENABLED=false`). `SimulationControlGuard` rejects mutating simulation-control endpoints (`POST /api/v1/clock/advance` today, plus proposed `/api/v1/simulations/*` snapshots and reset) with `403 SIMULATION_CONTROL_DISABLED` when disabled.
-- **Hosted mutating-endpoint & Cockpit guards (open M1/M2 follow-ups):** Shared `prod` mutating-endpoint protection across `/api/v1/*` (`#177`) and optional Web Cockpit operator bearer-token / read-only `prod` mode (`#214`) are tracked separately.
+- **Hosted mutating-endpoint & Cockpit guards:** Registry mutations are guarded by `finsim.platform.admin-enabled` (`FINSIM_PLATFORM_ADMIN_ENABLED`), which defaults to false in `prod` (`#194`). Broader protection across other `/api/v1/*` mutations (`#177`) and optional Web Cockpit operator bearer-token / read-only `prod` mode (`#214`) remain tracked separately.
 
 ---
 
@@ -71,14 +71,16 @@ Registration and network administration calls use natural-key idempotency instea
 
 | Method & Path | Status | HTTP Statuses | Purpose & Notes |
 |---|---|---|---|
-| `POST /api/v1/institutions` | `[Implemented]` | `201`, `200`, `400`, `409` | Register an institution (identical repeat returns `200`; conflicting definition returns `409 INSTITUTION_ALREADY_EXISTS`; private `baseUrl` checks enforced). |
+| `POST /api/v1/institutions` | `[Implemented]` | `201`, `200`, `400`, `403`, `409` | Register an institution (identical repeat returns `200`; conflicting definition returns `409 INSTITUTION_ALREADY_EXISTS`; private `baseUrl` checks enforced; `403 ADMIN_DISABLED` when registry administration is disabled). |
 | `GET /api/v1/institutions` | `[Implemented]` | `200` | List all registered institutions sorted by `id`. |
 | `GET /api/v1/institutions/{id}` | `[Implemented]` | `200`, `404` | Inspect one registered institution (`404 INSTITUTION_NOT_FOUND`). |
-| `POST /api/v1/networks` | `[Implemented]` | `201`, `200`, `400`, `409` | Create a custom network (`#205`/`#252`; `sandbox-v1` scheme; identical trimmed `name` + currency set returns `200`; conflict returns `409 NETWORK_ALREADY_EXISTS`). |
+| `PATCH /api/v1/institutions/{id}` | `[Implemented]` | `200`, `400`, `403`, `404` | Update status between `ACTIVE` and `SUSPENDED`; subsequent routing checks enforce the status (`404 INSTITUTION_NOT_FOUND`, `403 ADMIN_DISABLED`). |
+| `POST /api/v1/networks` | `[Implemented]` | `201`, `200`, `400`, `403`, `409` | Create a custom network (`#205`/`#252`; `sandbox-v1` scheme; identical trimmed `name` + currency set returns `200`; conflict returns `409 NETWORK_ALREADY_EXISTS`; `403 ADMIN_DISABLED` when registry administration is disabled). |
 | `GET /api/v1/networks` | `[Implemented]` | `200` | List all networks sorted by `id`. |
 | `GET /api/v1/networks/{networkId}` | `[Implemented]` | `200`, `404` | Inspect one network, including `memberIds`, `currencies`, and `scheme`. |
 | `GET /api/v1/networks/{networkId}/directory` | `[Implemented]` | `200`, `404` | Dynamic participant directory discovery (active members, `baseUrl`s, declared capabilities). |
-| `POST /api/v1/networks/{networkId}/members` | `[Implemented]` | `200`, `400`, `404` | Add an institution to a network (idempotent). |
+| `POST /api/v1/networks/{networkId}/members` | `[Implemented]` | `200`, `400`, `403`, `404` | Add an institution to a network (idempotent; `403 ADMIN_DISABLED` when registry administration is disabled). |
+| `DELETE /api/v1/networks/{networkId}/members/{institutionId}` | `[Implemented]` | `204`, `403`, `404` | Remove a network membership without deleting the institution or transfer history (`404 MEMBER_NOT_FOUND` or `NETWORK_NOT_FOUND`). |
 
 ### 2.2 Transfers & Orchestration (`TransferController`)
 
@@ -121,20 +123,13 @@ Registration and network administration calls use natural-key idempotency instea
 
 The endpoints below are **not yet implemented** on `main` and are excluded from `contract/finsim-v1.openapi.yaml` until their implementing PRs land.
 
-### 3.1 Registry Lifecycle Extensions (`#194`)
-
-| Method & Path | Status | Tracking | Notes |
-|---|---|---|---|
-| `PATCH /api/v1/institutions/{id}` | `[Planned]` | `#194` | Transition institution status (`ACTIVE` / `SUSPENDED`) or update lifecycle fields. |
-| `DELETE /api/v1/networks/{networkId}/members/{institutionId}` | `[Planned]` | `#194` | Remove an institution from a network's membership list. |
-
-### 3.2 Transfer History Query (`#170`)
+### 3.1 Transfer History Query (`#170`)
 
 | Method & Path | Status | Tracking | Notes |
 |---|---|---|---|
 | `GET /api/v1/transfers` | `[Planned]` | `#170` | Paginated, filterable transfer listing (`networkId`, `state`, `institutionId`, virtual/wall time bounds). |
 
-### 3.3 Double-Entry Ledger Read APIs (`#172`, ADR 0006)
+### 3.2 Double-Entry Ledger Read APIs (`#172`, ADR 0006)
 
 The double-entry ledger core (`accounts`, `journal_entries`, `journal_postings` in `V9__double_entry_ledger.sql`, `NUMERIC(22, 8)` fixed-point precision, and `simulation_run_id` run scoping) is implemented (`#28`/`#258`; see [`docs/architecture/ledger.md`](architecture/ledger.md)). The read-only HTTP endpoints are proposed in PR `#260` (ADR 0006):
 
@@ -146,7 +141,7 @@ The double-entry ledger core (`accounts`, `journal_entries`, `journal_postings` 
 
 > **Canonical naming note:** Account ledger reads live exclusively under `/api/v1/ledger/...` keyed by `(institutionId, accountReference)` + `currency`. Do **not** add duplicate `/api/v1/accounts/...` endpoints.
 
-### 3.4 Simulation Snapshots & Reset (`#32`, ADR 0005)
+### 3.3 Simulation Snapshots & Reset (`#32`, ADR 0005)
 
 | Method & Path | Status | Tracking | Notes |
 |---|---|---|---|
@@ -157,7 +152,7 @@ The double-entry ledger core (`accounts`, `journal_entries`, `journal_postings` 
 
 > **Canonical naming note:** Always use plural **`/api/v1/simulations/*`** (not singular `/api/v1/simulation/*`), and enforce `finsim.simulation.control-enabled` (`SimulationControlGuard`) on every mutating snapshot/reset operation.
 
-### 3.5 Card Authorizations (`#204`, ADR 0004)
+### 3.4 Card Authorizations (`#204`, ADR 0004)
 
 Sibling aggregate to `Transfer` with lifecycle `AUTHORIZED -> PARTIALLY_CAPTURED -> CAPTURED | VOIDED | EXPIRED` (see [`docs/roadmap.md`](roadmap.md#6-card-authorization-model-planned-for-m2)):
 

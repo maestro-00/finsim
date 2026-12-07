@@ -116,6 +116,17 @@ final class FinSimClient {
     return post(path, null, null);
   }
 
+  Response patch(String path, String json) throws IOException, InterruptedException {
+    HttpRequest request =
+        HttpRequest.newBuilder(resolveUri(path))
+            .timeout(Duration.ofSeconds(10))
+            .header("Content-Type", "application/json")
+            .header("Accept", "application/json")
+            .method("PATCH", BodyPublishers.ofString(json))
+            .build();
+    return send(request);
+  }
+
   Response delete(String path) throws IOException, InterruptedException {
     HttpRequest request =
         HttpRequest.newBuilder(resolveUri(path))
