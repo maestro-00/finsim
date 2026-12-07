@@ -118,6 +118,43 @@ class RegistryServiceTests {
   }
 
   @Test
+  void institutionStatusChangesControlSubsequentRouting() {
+    var suspended = registry.updateStatus("bank-a", InstitutionStatus.SUSPENDED);
+    assertThat(suspended.status()).isEqualTo(InstitutionStatus.SUSPENDED);
+    assertThatThrownBy(
+            () -> registry.requireRoutable("sandbox", "bank-a", Capability.ACCOUNT_DEBIT))
+        .isInstanceOf(RegistryExceptions.InstitutionSuspended.class);
+
+    var active = registry.updateStatus("bank-a", InstitutionStatus.ACTIVE);
+    assertThat(active.status()).isEqualTo(InstitutionStatus.ACTIVE);
+    assertThat(registry.requireRoutable("sandbox", "bank-a", Capability.ACCOUNT_DEBIT)).isNotNull();
+  }
+
+  @Test
+  void removingMembershipLeavesTheInstitutionAndNetworkAndReportsMissingMembership() {
+    String id = uniqueId();
+    registry.register(bank(id, Set.of(Capability.ACCOUNT_CREDIT)));
+    registry.addMember("sandbox", id);
+
+    registry.removeMember("sandbox", id);
+
+    assertThat(registry.institution(id).id()).isEqualTo(id);
+    assertThat(registry.network("sandbox").memberIds()).doesNotContain(id);
+    assertThatThrownBy(() -> registry.removeMember("sandbox", id))
+        .isInstanceOf(RegistryExceptions.MemberNotFound.class);
+    assertThatThrownBy(() -> registry.removeMember("unknown-network", id))
+        .isInstanceOf(RegistryExceptions.NetworkNotFound.class);
+  }
+
+  @Test
+  void updatingUnknownInstitutionAndNullStatusAreRejected() {
+    assertThatThrownBy(() -> registry.updateStatus("unknown-institution", InstitutionStatus.ACTIVE))
+        .isInstanceOf(RegistryExceptions.InstitutionNotFound.class);
+    assertThatThrownBy(() -> registry.updateStatus("bank-a", null))
+        .isInstanceOf(InvalidInstitution.class);
+  }
+
+  @Test
   void directoryDiscoversActiveParticipantsAndCapabilities() {
     var directory = registry.directory("sandbox");
 

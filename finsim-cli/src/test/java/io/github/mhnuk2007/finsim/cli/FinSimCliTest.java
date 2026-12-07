@@ -211,6 +211,55 @@ class FinSimCliTest {
   }
 
   @Test
+  void registryLifecycleCommandsSendExpectedMethodsPathsAndPayloads() throws Exception {
+    String url = stubFinSim(200, "{\"status\":\"SUSPENDED\"}");
+
+    Result status =
+        run("institutions", "status", "--id", "bank-a", "--status", "SUSPENDED", "--finsim", url);
+    assertThat(status.exit()).isZero();
+    assertThat(lastMethod.get()).isEqualTo("PATCH");
+    assertThat(lastPath.get()).isEqualTo("/api/v1/institutions/bank-a");
+    assertThat(lastBody.get()).isEqualTo("{\"status\":\"SUSPENDED\"}");
+
+    Result remove =
+        run(
+            "networks",
+            "remove-member",
+            "--network",
+            "sandbox",
+            "--institution",
+            "bank-a",
+            "--finsim",
+            url);
+    assertThat(remove.exit()).isZero();
+    assertThat(lastMethod.get()).isEqualTo("DELETE");
+    assertThat(lastPath.get()).isEqualTo("/api/v1/networks/sandbox/members/bank-a");
+  }
+
+  @Test
+  void registryLifecycleCommandsReportApiFailures() throws Exception {
+    String url = stubFinSim(404, "{\"code\":\"INSTITUTION_NOT_FOUND\"}");
+
+    Result status =
+        run("institutions", "status", "--id", "missing", "--status", "ACTIVE", "--finsim", url);
+    assertThat(status.exit()).isEqualTo(FinSimCli.EXIT_FAILED);
+    assertThat(status.err()).contains("404").contains("INSTITUTION_NOT_FOUND");
+
+    Result remove =
+        run(
+            "networks",
+            "remove-member",
+            "--network",
+            "sandbox",
+            "--institution",
+            "missing",
+            "--finsim",
+            url);
+    assertThat(remove.exit()).isEqualTo(FinSimCli.EXIT_FAILED);
+    assertThat(remove.err()).contains("404");
+  }
+
+  @Test
   void commandsEncodeSpecialCharactersInDynamicPathSegments() throws Exception {
     String url = stubFinSim(200, "{}");
     String id = "id #?%[]";
@@ -241,6 +290,26 @@ class FinSimCliTest {
         id,
         "--institution",
         "bank-a",
+        "--finsim",
+        url);
+    assertEncodedPath(
+        "/api/v1/institutions/" + encoded,
+        "institutions",
+        "status",
+        "--id",
+        id,
+        "--status",
+        "SUSPENDED",
+        "--finsim",
+        url);
+    assertEncodedPath(
+        "/api/v1/networks/" + encoded + "/members/" + encoded,
+        "networks",
+        "remove-member",
+        "--network",
+        id,
+        "--institution",
+        id,
         "--finsim",
         url);
     assertEncodedPath(

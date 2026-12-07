@@ -49,6 +49,21 @@ class RegistryApiTests {
         BodyHandlers.ofString());
   }
 
+  private HttpResponse<String> patch(String path, String json) throws Exception {
+    return http.send(
+        HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+            .header("Content-Type", "application/json")
+            .method("PATCH", BodyPublishers.ofString(json))
+            .build(),
+        BodyHandlers.ofString());
+  }
+
+  private HttpResponse<String> delete(String path) throws Exception {
+    return http.send(
+        HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).DELETE().build(),
+        BodyHandlers.ofString());
+  }
+
   private static String uniqueId() {
     return "t" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
   }
@@ -149,6 +164,36 @@ class RegistryApiTests {
     assertThat(unknown.statusCode()).isEqualTo(404);
     assertThat(noNetwork.statusCode()).isEqualTo(404);
     assertThat((String) JsonPath.read(noNetwork.body(), "$.code")).isEqualTo("NETWORK_NOT_FOUND");
+  }
+
+  @Test
+  void institutionStatusCanBeSuspendedAndReactivated() throws Exception {
+    var suspended = patch("/api/v1/institutions/bank-a", "{\"status\":\"SUSPENDED\"}");
+    assertThat(suspended.statusCode()).isEqualTo(200);
+    assertThat(JsonPath.<String>read(suspended.body(), "$.status")).isEqualTo("SUSPENDED");
+
+    var active = patch("/api/v1/institutions/bank-a", "{\"status\":\"ACTIVE\"}");
+    assertThat(active.statusCode()).isEqualTo(200);
+    assertThat(JsonPath.<String>read(active.body(), "$.status")).isEqualTo("ACTIVE");
+
+    var unknown = patch("/api/v1/institutions/ghost", "{\"status\":\"ACTIVE\"}");
+    assertThat(unknown.statusCode()).isEqualTo(404);
+    for (String body : List.of("{\"status\":\"BROKEN\"}", "{}", "{ nope")) {
+      var invalid = patch("/api/v1/institutions/bank-a", body);
+      assertThat(invalid.statusCode()).as(body).isEqualTo(400);
+    }
+  }
+
+  @Test
+  void removingNetworkMemberReturnsNoContentAndMissingCasesAreNotFound() throws Exception {
+    String id = uniqueId();
+    post("/api/v1/institutions", institutionJson(id, "http://localhost:9500", ALL));
+    post("/api/v1/networks/sandbox/members", "{\"institutionId\":\"" + id + "\"}");
+
+    assertThat(delete("/api/v1/networks/sandbox/members/" + id).statusCode()).isEqualTo(204);
+    assertThat(get("/api/v1/institutions/" + id).statusCode()).isEqualTo(200);
+    assertThat(delete("/api/v1/networks/sandbox/members/" + id).statusCode()).isEqualTo(404);
+    assertThat(delete("/api/v1/networks/missing/members/" + id).statusCode()).isEqualTo(404);
   }
 
   @Test

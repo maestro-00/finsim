@@ -72,6 +72,44 @@ class TransferWorkflowTests {
         BodyHandlers.ofString());
   }
 
+  private HttpResponse<String> patchInstitution(String institutionId, String json)
+      throws Exception {
+    return http.send(
+        HttpRequest.newBuilder(
+                URI.create("http://localhost:" + port + "/api/v1/institutions/" + institutionId))
+            .header("Content-Type", "application/json")
+            .method("PATCH", BodyPublishers.ofString(json))
+            .build(),
+        BodyHandlers.ofString());
+  }
+
+  private HttpResponse<String> addMember(String networkId, String institutionId) throws Exception {
+    return http.send(
+        HttpRequest.newBuilder(
+                URI.create(
+                    "http://localhost:" + port + "/api/v1/networks/" + networkId + "/members"))
+            .header("Content-Type", "application/json")
+            .POST(BodyPublishers.ofString("{\"institutionId\":\"" + institutionId + "\"}"))
+            .build(),
+        BodyHandlers.ofString());
+  }
+
+  private HttpResponse<String> removeMember(String networkId, String institutionId)
+      throws Exception {
+    return http.send(
+        HttpRequest.newBuilder(
+                URI.create(
+                    "http://localhost:"
+                        + port
+                        + "/api/v1/networks/"
+                        + networkId
+                        + "/members/"
+                        + institutionId))
+            .DELETE()
+            .build(),
+        BodyHandlers.ofString());
+  }
+
   private HttpResponse<String> postResolve(String transactionId) throws Exception {
     return http.send(
         HttpRequest.newBuilder(
@@ -259,6 +297,52 @@ class TransferWorkflowTests {
     assertThat(JsonPath.<String>read(res.body(), "$.state")).isEqualTo("REJECTED");
     assertThat(JsonPath.<String>read(res.body(), "$.reasonCode")).isEqualTo("ROUTING_ERROR");
     assertThat(JsonPath.<String>read(res.body(), "$.emittedBy")).isEqualTo("FINSIM");
+  }
+
+  @Test
+  @DisplayName("Registry lifecycle changes affect new routing but preserve completed transfers")
+  void registryLifecycleChangesPreserveExistingTransfers() throws Exception {
+    when(participantClient.applyLeg(any(), any(), any()))
+        .thenReturn(PaymentCallOutcome.completed("lifecycle-test"));
+    String completedKey = randomKey();
+    var completed =
+        postTransfer(
+            "sandbox",
+            completedKey,
+            transferJson("bank-a", "ACC-1", "bank-b", "ACC-2", "10.00", "BEFORE-REMOVE"));
+    assertThat(completed.statusCode()).isEqualTo(201);
+    String completedId = JsonPath.read(completed.body(), "$.transactionId");
+
+    try {
+      assertThat(removeMember("sandbox", "bank-a").statusCode()).isEqualTo(204);
+      var historical = getTransfer(completedId);
+      assertThat(historical.statusCode()).isEqualTo(200);
+      assertThat(JsonPath.<String>read(historical.body(), "$.state")).isEqualTo("COMPLETED");
+
+      var noLongerMember =
+          postTransfer(
+              "sandbox",
+              randomKey(),
+              transferJson("bank-a", "ACC-1", "bank-b", "ACC-2", "11.00", "AFTER-REMOVE"));
+      assertThat(noLongerMember.statusCode()).isEqualTo(201);
+      assertThat(JsonPath.<String>read(noLongerMember.body(), "$.state")).isEqualTo("REJECTED");
+
+      assertThat(addMember("sandbox", "bank-a").statusCode()).isEqualTo(200);
+      assertThat(patchInstitution("bank-a", "{\"status\":\"SUSPENDED\"}").statusCode())
+          .isEqualTo(200);
+      var suspended =
+          postTransfer(
+              "sandbox",
+              randomKey(),
+              transferJson("bank-a", "ACC-1", "bank-b", "ACC-2", "12.00", "SUSPENDED"));
+      assertThat(suspended.statusCode()).isEqualTo(201);
+      assertThat(JsonPath.<String>read(suspended.body(), "$.state")).isEqualTo("REJECTED");
+      assertThat(JsonPath.<String>read(suspended.body(), "$.reasonCode"))
+          .isEqualTo("ROUTING_ERROR");
+    } finally {
+      patchInstitution("bank-a", "{\"status\":\"ACTIVE\"}");
+      addMember("sandbox", "bank-a");
+    }
   }
 
   @Test
