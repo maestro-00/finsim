@@ -54,4 +54,6 @@ finsim:
           capabilities: [ACCOUNT_DEBIT, ACCOUNT_CREDIT, STATUS_QUERY]
   simulation:
     control-enabled: ${FINSIM_SIMULATION_CONTROL_ENABLED:true}
+  platform:
+    admin-enabled: ${FINSIM_PLATFORM_ADMIN_ENABLED:true}
 
