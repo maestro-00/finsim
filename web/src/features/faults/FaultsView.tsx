@@ -1,9 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { createFinSimApi } from "@/api/client";
+import { createFinSimApi, getStoredOperatorToken } from "@/api/client";
+import { formatMutationError, isOperatorGuardError } from "@/api/readOnlyGuard";
 import type { ConnectionMode, FaultBehavior, FaultStage, FaultType } from "@/api/types";
+import { MutationAlert } from "@/components/shared/MutationAlert";
 import { FaultBadge } from "@/components/shared/StateBadge";
+import { useToast } from "@/components/shared/Toast";
 
 const FAULT_STAGE_OPTIONS: { value: FaultStage; label: string }[] = [
   { value: "DEBIT", label: "DEBIT (source debit leg)" },
@@ -17,11 +20,13 @@ const FAULT_STAGE_OPTIONS: { value: FaultStage; label: string }[] = [
 
 interface FaultsViewProps {
   mode: ConnectionMode;
+  onOpenLiveAuth?: () => void;
 }
 
-export function FaultsView({ mode }: FaultsViewProps) {
+export function FaultsView({ mode, onOpenLiveAuth }: FaultsViewProps) {
   const api = createFinSimApi(mode);
   const queryClient = useQueryClient();
+  const { showToast } = useToast();
 
   const [target, setTarget] = useState("bank-b");
   const [type, setType] = useState<FaultType>("TIMEOUT");
@@ -31,7 +36,16 @@ export function FaultsView({ mode }: FaultsViewProps) {
   const [delayMs, setDelayMs] = useState("500");
   const [probability, setProbability] = useState("1.0");
   const [seed, setSeed] = useState("");
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [errorState, setErrorState] = useState<{ message: string; isAuthGuard: boolean } | null>(
+    null,
+  );
+
+  const handleMutationError = (err: unknown, fallback: string) => {
+    const isAuthGuard = isOperatorGuardError(err);
+    const msg = formatMutationError(err, fallback, Boolean(getStoredOperatorToken()));
+    setErrorState({ message: msg, isAuthGuard });
+    showToast(msg, isAuthGuard ? "warning" : "error");
+  };
 
   const faultsQuery = useQuery({
     queryKey: ["faults", mode],
@@ -56,26 +70,28 @@ export function FaultsView({ mode }: FaultsViewProps) {
         seed: seed.trim() ? Number(seed) : undefined,
       }),
     onSuccess: () => {
-      setErrorMsg(null);
+      setErrorState(null);
       queryClient.invalidateQueries({ queryKey: ["faults", mode] });
     },
-    onError: (err) => setErrorMsg(err instanceof Error ? err.message : "Failed to add fault"),
+    onError: (err) => handleMutationError(err, "Failed to add fault"),
   });
 
   const deleteMutation = useMutation({
     mutationFn: (faultId: string) => api.deleteFault(faultId),
     onSuccess: () => {
+      setErrorState(null);
       queryClient.invalidateQueries({ queryKey: ["faults", mode] });
     },
+    onError: (err) => handleMutationError(err, "Failed to remove fault"),
   });
 
   const clearAllMutation = useMutation({
     mutationFn: () => api.clearFaults(),
     onSuccess: () => {
-      setErrorMsg(null);
+      setErrorState(null);
       queryClient.invalidateQueries({ queryKey: ["faults", mode] });
     },
-    onError: (err) => setErrorMsg(err instanceof Error ? err.message : "Failed to clear faults"),
+    onError: (err) => handleMutationError(err, "Failed to clear faults"),
   });
 
   const faults = faultsQuery.data ?? [];
@@ -83,6 +99,16 @@ export function FaultsView({ mode }: FaultsViewProps) {
 
   return (
     <div className="grid gap-4 lg:grid-cols-3">
+      {errorState && (
+        <div className="lg:col-span-3">
+          <MutationAlert
+            message={errorState.message}
+            isAuthGuard={errorState.isAuthGuard}
+            mode={mode}
+            onOpenLiveAuth={onOpenLiveAuth}
+          />
+        </div>
+      )}
       <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
         <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
           Add Fault Rule
@@ -225,8 +251,6 @@ export function FaultsView({ mode }: FaultsViewProps) {
             />
           </label>
         )}
-
-        {errorMsg && <p className="font-mono text-xs text-rose-500">{errorMsg}</p>}
 
         <button
           type="button"

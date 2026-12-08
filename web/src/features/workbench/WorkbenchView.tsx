@@ -11,8 +11,10 @@ import {
   ShieldAlert,
 } from "lucide-react";
 import { useState } from "react";
-import { ApiClientError, createFinSimApi } from "@/api/client";
+import { createFinSimApi, getStoredOperatorToken } from "@/api/client";
+import { formatMutationError, isOperatorGuardError } from "@/api/readOnlyGuard";
 import type { ConnectionMode, TransferResponse } from "@/api/types";
+import { MutationAlert } from "@/components/shared/MutationAlert";
 import { FaultBadge } from "@/components/shared/StateBadge";
 import { useToast } from "@/components/shared/Toast";
 import { TraceWaterfall } from "@/features/traces/TraceWaterfall";
@@ -25,6 +27,7 @@ interface WorkbenchViewProps {
   networkId: string;
   activeTransfer: TransferResponse | null;
   onTransferCreated: (tx: TransferResponse) => void;
+  onOpenLiveAuth?: () => void;
 }
 
 export function WorkbenchView({
@@ -32,6 +35,7 @@ export function WorkbenchView({
   networkId,
   activeTransfer,
   onTransferCreated,
+  onOpenLiveAuth,
 }: WorkbenchViewProps) {
   const api = createFinSimApi(mode);
   const queryClient = useQueryClient();
@@ -45,8 +49,17 @@ export function WorkbenchView({
   const [currency, setCurrency] = useState("USD");
   const [reference, setReference] = useState("DEMO-001");
   const [idempotencyKey, setIdempotencyKey] = useState(() => generateIdempotencyKey("tx"));
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [errorState, setErrorState] = useState<{ message: string; isAuthGuard: boolean } | null>(
+    null,
+  );
   const [showGuide, setShowGuide] = useState(false);
+
+  const handleMutationError = (err: unknown, fallback: string) => {
+    const isAuthGuard = isOperatorGuardError(err);
+    const msg = formatMutationError(err, fallback, Boolean(getStoredOperatorToken()));
+    setErrorState({ message: msg, isAuthGuard });
+    showToast(msg, isAuthGuard ? "warning" : "error");
+  };
 
   const directoryQuery = useQuery({
     queryKey: ["directory", mode, networkId],
@@ -71,12 +84,10 @@ export function WorkbenchView({
 
   const clearAllFaults = async () => {
     const current = faultsQuery.data ?? [];
-    for (const f of current) {
-      if (f.faultId) {
-        await api.deleteFault(f.faultId);
-      }
+    if (current.length > 0) {
+      await api.clearFaults();
+      queryClient.invalidateQueries({ queryKey: ["faults", mode] });
     }
-    queryClient.invalidateQueries({ queryKey: ["faults", mode] });
   };
 
   const transferMutation = useMutation({
@@ -88,7 +99,7 @@ export function WorkbenchView({
         reference,
       }),
     onSuccess: (tx) => {
-      setErrorMsg(null);
+      setErrorState(null);
       onTransferCreated(tx);
       refreshAll();
       if (tx.state === "COMPLETED") {
@@ -105,17 +116,7 @@ export function WorkbenchView({
         showToast(`Transfer ${tx.transactionId} state: ${tx.state}`, "info");
       }
     },
-    onError: (err) => {
-      if (err instanceof ApiClientError) {
-        const msg = `${err.status} ${err.code}: ${err.message}`;
-        setErrorMsg(msg);
-        showToast(msg, "error");
-      } else {
-        const msg = err instanceof Error ? err.message : "Transfer failed";
-        setErrorMsg(msg);
-        showToast(msg, "error");
-      }
-    },
+    onError: (err) => handleMutationError(err, "Transfer failed"),
   });
 
   const replayMutation = useMutation({
@@ -127,7 +128,7 @@ export function WorkbenchView({
         reference,
       }),
     onSuccess: (tx) => {
-      setErrorMsg(null);
+      setErrorState(null);
       onTransferCreated(tx);
       refreshAll();
       showToast(
@@ -135,54 +136,44 @@ export function WorkbenchView({
         "success",
       );
     },
-    onError: (err) => {
-      if (err instanceof ApiClientError) {
-        const msg = `${err.status} ${err.code}: ${err.message}`;
-        setErrorMsg(msg);
-        showToast(msg, "error");
-      } else {
-        const msg = err instanceof Error ? err.message : "Replay failed";
-        setErrorMsg(msg);
-        showToast(msg, "error");
-      }
-    },
+    onError: (err) => handleMutationError(err, "Replay failed"),
   });
 
   const resolveMutation = useMutation({
     mutationFn: (txId: string) => api.resolveTransfer(txId),
     onSuccess: (tx) => {
-      setErrorMsg(null);
+      setErrorState(null);
       onTransferCreated(tx);
       refreshAll();
       showToast(`Transfer ${tx.transactionId} resolved (${tx.state})`, "success");
     },
-    onError: (err) => {
-      const msg = err instanceof Error ? err.message : "Resolve failed";
-      setErrorMsg(msg);
-      showToast(msg, "error");
-    },
+    onError: (err) => handleMutationError(err, "Resolve failed"),
   });
 
   const quickToggleTimeout = async (institutionId: string) => {
-    setErrorMsg(null);
+    setErrorState(null);
     const existing = (faultsQuery.data ?? []).find((f) => f.target === institutionId);
-    if (existing?.faultId) {
-      await api.deleteFault(existing.faultId);
-      showToast(`Cleared fault on ${institutionId}`, "info");
-    } else {
-      await api.addFault({
-        target: institutionId,
-        type: "TIMEOUT",
-        times: 1,
-        probability: 1.0,
-      });
-      showToast(`Injected 1x TIMEOUT fault on ${institutionId}`, "warning");
+    try {
+      if (existing?.faultId) {
+        await api.deleteFault(existing.faultId);
+        showToast(`Cleared fault on ${institutionId}`, "info");
+      } else {
+        await api.addFault({
+          target: institutionId,
+          type: "TIMEOUT",
+          times: 1,
+          probability: 1.0,
+        });
+        showToast(`Injected 1x TIMEOUT fault on ${institutionId}`, "warning");
+      }
+      queryClient.invalidateQueries({ queryKey: ["faults", mode] });
+    } catch (err) {
+      handleMutationError(err, "Failed to update fault rule");
     }
-    queryClient.invalidateQueries({ queryKey: ["faults", mode] });
   };
 
   const runHappyPathPreset = async () => {
-    setErrorMsg(null);
+    setErrorState(null);
     try {
       await clearAllFaults();
       setFromInst("bank-a");
@@ -205,19 +196,12 @@ export function WorkbenchView({
       refreshAll();
       showToast(`Transfer ${tx.transactionId} completed ($100.00)`, "success");
     } catch (err) {
-      const msg =
-        err instanceof ApiClientError
-          ? `${err.status} ${err.code}: ${err.message}`
-          : err instanceof Error
-            ? err.message
-            : "Preset failed";
-      setErrorMsg(msg);
-      showToast(msg, "error");
+      handleMutationError(err, "Preset failed");
     }
   };
 
   const runTimeoutPreset = async () => {
-    setErrorMsg(null);
+    setErrorState(null);
     try {
       await clearAllFaults();
       await api.addFault({
@@ -255,19 +239,12 @@ export function WorkbenchView({
         showToast(`Transfer ${tx.transactionId} finished with state ${tx.state}`, "info");
       }
     } catch (err) {
-      const msg =
-        err instanceof ApiClientError
-          ? `${err.status} ${err.code}: ${err.message}`
-          : err instanceof Error
-            ? err.message
-            : "Scenario failed";
-      setErrorMsg(msg);
-      showToast(msg, "error");
+      handleMutationError(err, "Scenario failed");
     }
   };
 
   const runDuplicateDeliveryPreset = async () => {
-    setErrorMsg(null);
+    setErrorState(null);
     try {
       await clearAllFaults();
       await api.addFault({
@@ -301,19 +278,12 @@ export function WorkbenchView({
         "success",
       );
     } catch (err) {
-      const msg =
-        err instanceof ApiClientError
-          ? `${err.status} ${err.code}: ${err.message}`
-          : err instanceof Error
-            ? err.message
-            : "Scenario failed";
-      setErrorMsg(msg);
-      showToast(msg, "error");
+      handleMutationError(err, "Scenario failed");
     }
   };
 
   const runLostAckAfterProcessingPreset = async () => {
-    setErrorMsg(null);
+    setErrorState(null);
     try {
       await clearAllFaults();
       await api.addFault({
@@ -353,14 +323,7 @@ export function WorkbenchView({
         showToast(`Transfer ${tx.transactionId} finished with state ${tx.state}`, "info");
       }
     } catch (err) {
-      const msg =
-        err instanceof ApiClientError
-          ? `${err.status} ${err.code}: ${err.message}`
-          : err instanceof Error
-            ? err.message
-            : "Scenario failed";
-      setErrorMsg(msg);
-      showToast(msg, "error");
+      handleMutationError(err, "Scenario failed");
     }
   };
 
@@ -582,10 +545,13 @@ export function WorkbenchView({
               </div>
             )}
 
-            {errorMsg && (
-              <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-2 font-mono text-[11px] text-rose-600 dark:text-rose-300">
-                {errorMsg}
-              </div>
+            {errorState && (
+              <MutationAlert
+                message={errorState.message}
+                isAuthGuard={errorState.isAuthGuard}
+                mode={mode}
+                onOpenLiveAuth={onOpenLiveAuth}
+              />
             )}
           </div>
 

@@ -1,4 +1,5 @@
 import { DemoApiError, demoEngine } from "@/mocks/demoEngine";
+import { emitApiAuthEvent, isOperatorGuardStatus } from "./readOnlyGuard";
 import type {
   AdvanceClockRequest,
   AdvanceClockResponse,
@@ -16,6 +17,72 @@ import type {
 } from "./types";
 
 export const API_BASE_STORAGE_KEY = "finsim.apiBaseUrl";
+export const OPERATOR_TOKEN_STORAGE_KEY = "finsim.operatorToken";
+
+let inMemoryOperatorToken = "";
+
+function getSessionStorage(): Storage | null {
+  if (typeof window === "undefined") {
+    return null;
+  }
+  try {
+    return window.sessionStorage ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function getStoredOperatorToken(storage?: Storage): string {
+  if (storage) {
+    try {
+      return storage.getItem(OPERATOR_TOKEN_STORAGE_KEY)?.trim() ?? "";
+    } catch {
+      return "";
+    }
+  }
+  if (inMemoryOperatorToken) {
+    return inMemoryOperatorToken;
+  }
+  const sessionStore = getSessionStorage();
+  if (sessionStore) {
+    try {
+      const val = sessionStore.getItem(OPERATOR_TOKEN_STORAGE_KEY)?.trim() ?? "";
+      if (val) {
+        inMemoryOperatorToken = val;
+        return val;
+      }
+    } catch {
+      // Ignore sessionStorage read errors; memory still serves this tab.
+    }
+  }
+  return "";
+}
+
+export function setStoredOperatorToken(token: string, storage?: Storage): void {
+  const normalized = token.trim();
+  if (!storage) {
+    inMemoryOperatorToken = normalized;
+  }
+  const targetStorage = storage ?? getSessionStorage();
+  if (targetStorage) {
+    try {
+      if (normalized) {
+        targetStorage.setItem(OPERATOR_TOKEN_STORAGE_KEY, normalized);
+      } else {
+        targetStorage.removeItem(OPERATOR_TOKEN_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore storage quota or restricted storage errors; memory holds the token.
+    }
+  }
+}
+
+export function clearStoredOperatorToken(storage?: Storage): void {
+  if (!storage) {
+    inMemoryOperatorToken = "";
+  }
+  setStoredOperatorToken("", storage);
+}
 
 export function getStoredApiBaseUrl(): string {
   if (typeof window !== "undefined" && window.localStorage) {
@@ -58,26 +125,55 @@ function wrapDemo<T>(fn: () => T): Promise<T> {
   });
 }
 
-export function createFinSimApi(mode: ConnectionMode, baseUrlOverride?: string) {
+export interface FinSimApiOptions {
+  operatorToken?: string;
+}
+
+export function createFinSimApi(
+  mode: ConnectionMode,
+  baseUrlOverride?: string,
+  optionsOrToken?: FinSimApiOptions | string,
+) {
   const isDemo = mode === "demo";
   const rawBase =
     baseUrlOverride !== undefined ? baseUrlOverride : getStoredApiBaseUrl();
   const apiBase = rawBase.replace(/\/+$/, "");
+  const rawToken =
+    typeof optionsOrToken === "string"
+      ? optionsOrToken
+      : optionsOrToken?.operatorToken !== undefined
+        ? optionsOrToken.operatorToken
+        : getStoredOperatorToken();
+  const operatorToken = rawToken.trim();
 
   function apiUrl(path: string): string {
     return `${apiBase}${path}`;
   }
 
   async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
+    const method = (init?.method ?? "GET").toUpperCase();
+    const authHeaders: Record<string, string> =
+      !isDemo && operatorToken
+        ? { Authorization: `Bearer ${operatorToken}` }
+        : {};
+
     const res = await fetch(apiUrl(path), {
       ...init,
       headers: {
         "Content-Type": "application/json",
+        ...authHeaders,
         ...init?.headers,
       },
     });
 
     if (res.status === 204) {
+      if (method !== "GET" && method !== "HEAD" && path !== "/api/v1/clock/advance") {
+        emitApiAuthEvent({
+          type: "mutation_succeeded",
+          path,
+          hasToken: Boolean(operatorToken),
+        });
+      }
       return undefined as T;
     }
 
@@ -94,12 +190,28 @@ export function createFinSimApi(mode: ConnectionMode, baseUrlOverride?: string) 
     if (!res.ok) {
       const err =
         data && typeof data === "object" ? (data as ErrorResponse) : null;
+      const code = err?.code ?? `HTTP_${res.status}`;
       const fallbackMessage = text.trim() || res.statusText || "Request failed";
-      throw new ApiClientError(
-        res.status,
-        err?.code ?? `HTTP_${res.status}`,
-        err?.message ?? fallbackMessage,
-      );
+      const message = err?.message ?? fallbackMessage;
+      if (isOperatorGuardStatus(res.status, code)) {
+        emitApiAuthEvent({
+          type: "guard_rejected",
+          status: res.status,
+          code,
+          message,
+          path,
+          hasToken: Boolean(operatorToken),
+        });
+      }
+      throw new ApiClientError(res.status, code, message);
+    }
+
+    if (method !== "GET" && method !== "HEAD" && path !== "/api/v1/clock/advance") {
+      emitApiAuthEvent({
+        type: "mutation_succeeded",
+        path,
+        hasToken: Boolean(operatorToken),
+      });
     }
     return data as T;
   }

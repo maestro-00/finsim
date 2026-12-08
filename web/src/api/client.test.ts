@@ -1,6 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { formatTimeAdvancedLabel } from "../features/traces/TraceWaterfall";
-import { ApiClientError, createFinSimApi } from "./client";
+import {
+  ApiClientError,
+  clearStoredOperatorToken,
+  createFinSimApi,
+  getStoredOperatorToken,
+  OPERATOR_TOKEN_STORAGE_KEY,
+  setStoredOperatorToken,
+} from "./client";
+import { type ApiAuthEvent, subscribeApiAuthEvents } from "./readOnlyGuard";
 
 describe("createFinSimApi error handling", () => {
   afterEach(() => {
@@ -217,5 +225,182 @@ describe("createFinSimApi error handling", () => {
       "https://finsim.example.com/api/v1/faults",
       expect.objectContaining({ method: "DELETE" }),
     );
+  });
+});
+
+function createMockStorage(): Storage {
+  const map = new Map<string, string>();
+  return {
+    get length() {
+      return map.size;
+    },
+    clear() {
+      map.clear();
+    },
+    getItem(key: string) {
+      return map.get(key) ?? null;
+    },
+    key(index: number) {
+      return Array.from(map.keys())[index] ?? null;
+    },
+    removeItem(key: string) {
+      map.delete(key);
+    },
+    setItem(key: string, value: string) {
+      map.set(key, value);
+    },
+  };
+}
+
+describe("operator bearer token & Read-Only guard integration (#214)", () => {
+  afterEach(() => {
+    clearStoredOperatorToken();
+    vi.unstubAllGlobals();
+  });
+
+  it("attaches Authorization: Bearer <token> in live mode when token is configured", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          faultId: "flt-auth-1",
+          target: "bank-b",
+          type: "TIMEOUT",
+          probability: 1.0,
+          times: 1,
+        }),
+        { status: 201, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const api = createFinSimApi("live", "https://finsim.example.com", {
+      operatorToken: "  secret-operator-token-32-chars-minimum  ",
+    });
+
+    await api.addFault({
+      target: "bank-b",
+      type: "TIMEOUT",
+      probability: 1.0,
+      times: 1,
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(init.headers).toMatchObject({
+      "Content-Type": "application/json",
+      Authorization: "Bearer secret-operator-token-32-chars-minimum",
+    });
+  });
+
+  it("omits Authorization header when token is empty", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify([]), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const api = createFinSimApi("live", "https://finsim.example.com");
+    await api.listNetworks();
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect((init.headers as Record<string, string>).Authorization).toBeUndefined();
+  });
+
+  it("stores operator token only in sessionStorage/memory and never in localStorage", () => {
+    const localMock = createMockStorage();
+    const sessionMock = createMockStorage();
+    vi.stubGlobal("window", {
+      localStorage: localMock,
+      sessionStorage: sessionMock,
+    });
+
+    setStoredOperatorToken("  tok-1234567890  ");
+
+    expect(getStoredOperatorToken()).toBe("tok-1234567890");
+    expect(sessionMock.getItem(OPERATOR_TOKEN_STORAGE_KEY)).toBe("tok-1234567890");
+    expect(localMock.length).toBe(0);
+    expect(localMock.getItem(OPERATOR_TOKEN_STORAGE_KEY)).toBeNull();
+
+    clearStoredOperatorToken();
+    expect(getStoredOperatorToken()).toBe("");
+    expect(sessionMock.getItem(OPERATOR_TOKEN_STORAGE_KEY)).toBeNull();
+    expect(localMock.length).toBe(0);
+  });
+
+  it("emits guard_rejected on 401/403 ADMIN_DISABLED and mutation_succeeded after unlocked mutation", async () => {
+    const events: ApiAuthEvent[] = [];
+    const unsubscribe = subscribeApiAuthEvents((ev) => events.push(ev));
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            code: "ADMIN_DISABLED",
+            message: "This administrative endpoint is disabled on this deployment",
+          }),
+          { status: 403, headers: { "Content-Type": "application/json" } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            code: "SIMULATION_CONTROL_DISABLED",
+            message: "Virtual clock control disabled",
+          }),
+          { status: 403, headers: { "Content-Type": "application/json" } },
+        ),
+      )
+      .mockResolvedValueOnce(new Response("Unauthorized", { status: 401 }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const unauthApi = createFinSimApi("live", "https://finsim.example.com");
+    await expect(
+      unauthApi.addFault({ target: "bank-b", type: "TIMEOUT", probability: 1 }),
+    ).rejects.toMatchObject({ status: 403, code: "ADMIN_DISABLED" });
+
+    // Clock guard should NOT trigger admin Read-Only banner event (VirtualClockWidget handles it)
+    await expect(unauthApi.advanceClock({ advanceBy: "PT1H" })).rejects.toMatchObject({
+      status: 403,
+      code: "SIMULATION_CONTROL_DISABLED",
+    });
+
+    const badTokenApi = createFinSimApi("live", "https://finsim.example.com", {
+      operatorToken: "wrong-token",
+    });
+    await expect(
+      badTokenApi.addNetworkMember("sandbox", "bank-c"),
+    ).rejects.toMatchObject({ status: 401 });
+
+    const validTokenApi = createFinSimApi("live", "https://finsim.example.com", {
+      operatorToken: "valid-operator-token-32chars-minimum",
+    });
+    await expect(validTokenApi.clearFaults()).resolves.toBeUndefined();
+
+    unsubscribe();
+
+    expect(events).toEqual([
+      {
+        type: "guard_rejected",
+        status: 403,
+        code: "ADMIN_DISABLED",
+        message: "This administrative endpoint is disabled on this deployment",
+        path: "/api/v1/faults",
+        hasToken: false,
+      },
+      {
+        type: "guard_rejected",
+        status: 401,
+        code: "HTTP_401",
+        message: "Unauthorized",
+        path: "/api/v1/networks/sandbox/members",
+        hasToken: true,
+      },
+      {
+        type: "mutation_succeeded",
+        path: "/api/v1/faults",
+        hasToken: true,
+      },
+    ]);
   });
 });

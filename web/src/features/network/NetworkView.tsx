@@ -1,15 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Building2, Globe, Plus, UserPlus } from "lucide-react";
 import { useState } from "react";
-import { createFinSimApi } from "@/api/client";
+import { createFinSimApi, getStoredOperatorToken } from "@/api/client";
+import { formatMutationError, isOperatorGuardError } from "@/api/readOnlyGuard";
 import type { Capability, ConnectionMode, InstitutionType } from "@/api/types";
+import { MutationAlert } from "@/components/shared/MutationAlert";
 import { SyntheticBadge } from "@/components/shared/StateBadge";
+import { useToast } from "@/components/shared/Toast";
 import { cn } from "@/lib/utils";
 
 interface NetworkViewProps {
   mode: ConnectionMode;
   networkId: string;
   onSelectNetwork?: (networkId: string) => void;
+  onOpenLiveAuth?: () => void;
 }
 
 const ALL_CAPABILITIES: Capability[] = [
@@ -18,9 +22,15 @@ const ALL_CAPABILITIES: Capability[] = [
   "STATUS_QUERY",
 ];
 
-export function NetworkView({ mode, networkId, onSelectNetwork }: NetworkViewProps) {
+export function NetworkView({
+  mode,
+  networkId,
+  onSelectNetwork,
+  onOpenLiveAuth,
+}: NetworkViewProps) {
   const api = createFinSimApi(mode);
   const queryClient = useQueryClient();
+  const { showToast } = useToast();
 
   const [id, setId] = useState("bank-c");
   const [name, setName] = useState("Synthetic Bank C");
@@ -31,7 +41,16 @@ export function NetworkView({ mode, networkId, onSelectNetwork }: NetworkViewPro
   const [capabilities, setCapabilities] = useState<Capability[]>(ALL_CAPABILITIES);
   const [joinAfter, setJoinAfter] = useState(true);
   const [existingMemberId, setExistingMemberId] = useState("");
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [errorState, setErrorState] = useState<{ message: string; isAuthGuard: boolean } | null>(
+    null,
+  );
+
+  const handleMutationError = (err: unknown, fallback: string) => {
+    const isAuthGuard = isOperatorGuardError(err);
+    const msg = formatMutationError(err, fallback, Boolean(getStoredOperatorToken()));
+    setErrorState({ message: msg, isAuthGuard });
+    showToast(msg, isAuthGuard ? "warning" : "error");
+  };
 
   const directoryQuery = useQuery({
     queryKey: ["directory", mode, networkId],
@@ -69,23 +88,23 @@ export function NetworkView({ mode, networkId, onSelectNetwork }: NetworkViewPro
       return created;
     },
     onSuccess: () => {
-      setErrorMsg(null);
+      setErrorState(null);
       queryClient.invalidateQueries({ queryKey: ["directory", mode, networkId] });
       queryClient.invalidateQueries({ queryKey: ["institutions", mode] });
       queryClient.invalidateQueries({ queryKey: ["networks", mode] });
     },
-    onError: (err) => setErrorMsg(err instanceof Error ? err.message : "Registration failed"),
+    onError: (err) => handleMutationError(err, "Registration failed"),
   });
 
   const addMemberMutation = useMutation({
     mutationFn: (institutionId: string) => api.addNetworkMember(networkId, institutionId),
     onSuccess: () => {
-      setErrorMsg(null);
+      setErrorState(null);
       setExistingMemberId("");
       queryClient.invalidateQueries({ queryKey: ["directory", mode, networkId] });
       queryClient.invalidateQueries({ queryKey: ["networks", mode] });
     },
-    onError: (err) => setErrorMsg(err instanceof Error ? err.message : "Failed to add member"),
+    onError: (err) => handleMutationError(err, "Failed to add member"),
   });
 
   const directory = directoryQuery.data;
@@ -99,6 +118,16 @@ export function NetworkView({ mode, networkId, onSelectNetwork }: NetworkViewPro
 
   return (
     <div className="grid gap-4 lg:grid-cols-3">
+      {errorState && (
+        <div className="lg:col-span-3">
+          <MutationAlert
+            message={errorState.message}
+            isAuthGuard={errorState.isAuthGuard}
+            mode={mode}
+            onOpenLiveAuth={onOpenLiveAuth}
+          />
+        </div>
+      )}
       <div className="space-y-4 lg:col-span-2">
         {/* Networks Summary */}
         <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
@@ -319,8 +348,6 @@ export function NetworkView({ mode, networkId, onSelectNetwork }: NetworkViewPro
           />
           Auto-join <span className="font-mono">{networkId}</span> network
         </label>
-
-        {errorMsg && <p className="font-mono text-xs text-rose-500">{errorMsg}</p>}
 
         <button
           type="button"

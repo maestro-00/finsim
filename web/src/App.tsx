@@ -1,10 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
-  Check,
-  ChevronDown,
   GitFork,
-  Globe,
   Menu,
   Moon,
   Network as NetworkIcon,
@@ -14,15 +11,25 @@ import {
   Workflow,
   X,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
+  clearStoredOperatorToken,
   createFinSimApi,
   getStoredApiBaseUrl,
+  getStoredOperatorToken,
   setStoredApiBaseUrl,
+  setStoredOperatorToken,
 } from "@/api/client";
+import {
+  INITIAL_READ_ONLY_GUARD_STATE,
+  type ReadOnlyGuardState,
+  reduceReadOnlyGuardState,
+  subscribeApiAuthEvents,
+} from "@/api/readOnlyGuard";
 import type { ConnectionMode, TransferResponse } from "@/api/types";
-import { SyntheticBadge } from "@/components/shared/StateBadge";
 import { VirtualClockWidget } from "@/components/clock/VirtualClockWidget";
+import { LiveApiControl } from "@/components/live/LiveApiControl";
+import { SyntheticBadge } from "@/components/shared/StateBadge";
 import { ToastProvider, useToast } from "@/components/shared/Toast";
 import { FaultsView } from "@/features/faults/FaultsView";
 import { NetworkView } from "@/features/network/NetworkView";
@@ -65,8 +72,12 @@ function AppContent() {
   });
   const [networkId, setNetworkId] = useState("sandbox");
 
-  // Runtime Base URL configuration for Live Mode
+  // Runtime Base URL and session-only Operator Token for Live Mode
   const [apiBaseUrl, setApiBaseUrl] = useState(() => getStoredApiBaseUrl());
+  const [operatorToken, setOperatorToken] = useState(() => getStoredOperatorToken());
+  const [guardState, setGuardState] = useState<ReadOnlyGuardState>(
+    INITIAL_READ_ONLY_GUARD_STATE,
+  );
   const [history, setHistory] = useState<TransferResponse[]>(() =>
     loadTransferHistory(initialMode, getStoredApiBaseUrl()),
   );
@@ -79,8 +90,7 @@ function AppContent() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const [isUrlPopoverOpen, setIsUrlPopoverOpen] = useState(false);
-  const [tempUrlInput, setTempUrlInput] = useState(apiBaseUrl);
-  const popoverRef = useRef<HTMLDivElement>(null);
+  const [focusTokenOnOpen, setFocusTokenOnOpen] = useState(false);
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
@@ -91,20 +101,16 @@ function AppContent() {
     }
   }, [dark]);
 
-  // Click outside to close popover
   useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (popoverRef.current && !popoverRef.current.contains(event.target as Node)) {
-        setIsUrlPopoverOpen(false);
-      }
+    if (mode !== "live") {
+      setGuardState(INITIAL_READ_ONLY_GUARD_STATE);
+      return;
     }
-    if (isUrlPopoverOpen) {
-      document.addEventListener("mousedown", handleClickOutside);
-    }
-    return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
-    };
-  }, [isUrlPopoverOpen]);
+    setGuardState(INITIAL_READ_ONLY_GUARD_STATE);
+    return subscribeApiAuthEvents((event) => {
+      setGuardState((prev) => reduceReadOnlyGuardState(prev, event));
+    });
+  }, [mode, apiBaseUrl]);
 
   // Health check polling for Live API mode (every 15s)
   const healthQuery = useQuery({
@@ -137,6 +143,9 @@ function AppContent() {
 
   const handleModeChange = (nextMode: ConnectionMode) => {
     setMode(nextMode);
+    setIsUrlPopoverOpen(false);
+    setFocusTokenOnOpen(false);
+    setGuardState(INITIAL_READ_ONLY_GUARD_STATE);
     const loaded = loadTransferHistory(nextMode, apiBaseUrl);
     setHistory(loaded);
     setActiveTransfer(loaded[0] ?? null);
@@ -155,18 +164,53 @@ function AppContent() {
     showToast("Demo balances, faults, and history reset", "info");
   };
 
-  const handleSaveBaseUrl = () => {
-    const trimmed = tempUrlInput.trim();
-    setStoredApiBaseUrl(trimmed);
-    setApiBaseUrl(trimmed);
+  const handleSaveLiveConnection = (trimmedUrl: string, trimmedToken: string) => {
+    setStoredApiBaseUrl(trimmedUrl);
+    setApiBaseUrl(trimmedUrl);
+    setStoredOperatorToken(trimmedToken);
+    setOperatorToken(trimmedToken);
+    setGuardState(INITIAL_READ_ONLY_GUARD_STATE);
     setIsUrlPopoverOpen(false);
+    setFocusTokenOnOpen(false);
     if (mode === "live") {
-      const loaded = loadTransferHistory("live", trimmed);
+      const loaded = loadTransferHistory("live", trimmedUrl);
       setHistory(loaded);
       setActiveTransfer(loaded[0] ?? null);
     }
     queryClient.invalidateQueries();
-    showToast(`API Base URL updated: ${trimmed || "default (proxy)"}`, "info");
+    showToast(
+      trimmedToken
+        ? `Live API updated (${trimmedUrl || "default (proxy)"} · session token set)`
+        : `API Base URL updated: ${trimmedUrl || "default (proxy)"}`,
+      "info",
+    );
+  };
+
+  const handleClearOperatorToken = () => {
+    clearStoredOperatorToken();
+    setOperatorToken("");
+    setGuardState(INITIAL_READ_ONLY_GUARD_STATE);
+    queryClient.invalidateQueries();
+    showToast("Cleared session operator token", "info");
+  };
+
+  const handleDisconnectLive = () => {
+    clearStoredOperatorToken();
+    setOperatorToken("");
+    setGuardState(INITIAL_READ_ONLY_GUARD_STATE);
+    setIsUrlPopoverOpen(false);
+    setFocusTokenOnOpen(false);
+    setMode("demo");
+    setHistory([]);
+    setActiveTransfer(null);
+    setNetworkId("sandbox");
+    queryClient.clear();
+    showToast("Disconnected Live API and cleared session token", "info");
+  };
+
+  const handleOpenLiveAuth = () => {
+    setFocusTokenOnOpen(true);
+    setIsUrlPopoverOpen(true);
   };
 
   const renderNavLinks = () => (
@@ -339,100 +383,25 @@ function AppContent() {
               </button>
             </div>
 
-            {/* Live Mode Health Status & URL Popover */}
+            {/* Live Mode Health Status, Read-Only Badge & Connection Popover */}
             {mode === "live" && (
-              <div className="relative" ref={popoverRef}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTempUrlInput(apiBaseUrl);
-                    setIsUrlPopoverOpen((prev) => !prev);
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300 dark:hover:bg-slate-800"
-                  title="Configure Live API Base URL"
-                >
-                  <span
-                    className={cn(
-                      "h-2 w-2 rounded-full",
-                      healthQuery.data === true
-                        ? "bg-emerald-500 ring-2 ring-emerald-500/20"
-                        : "bg-rose-500 ring-2 ring-rose-500/20",
-                    )}
-                  />
-                  <span className="font-mono text-[11px]">
-                    {healthQuery.data === true ? "Connected" : "Unreachable"}
-                  </span>
-                  <Globe className="ml-0.5 h-3.5 w-3.5 text-slate-400" />
-                  <ChevronDown className="h-3 w-3 text-slate-400" />
-                </button>
-
-                {isUrlPopoverOpen && (
-                  <div className="absolute right-0 top-full z-50 mt-1.5 w-80 rounded-xl border border-slate-200 bg-white p-3.5 shadow-xl dark:border-slate-800 dark:bg-slate-900">
-                    <div className="mb-2 flex items-center justify-between">
-                      <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                        Live API Base URL
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setIsUrlPopoverOpen(false)}
-                        className="rounded p-0.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-
-                    <p className="mb-2 text-[11px] text-slate-500 dark:text-slate-400">
-                      Configure target backend URL without rebuilding:
-                    </p>
-
-                    <input
-                      id="live-api-base-url"
-                      name="apiBaseUrl"
-                      aria-label="Live API Base URL"
-                      type="text"
-                      placeholder="e.g. http://localhost:8080"
-                      value={tempUrlInput}
-                      onChange={(e) => setTempUrlInput(e.target.value)}
-                      className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 font-mono text-xs dark:border-slate-700 dark:bg-slate-950"
-                    />
-
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setTempUrlInput("http://localhost:8080")}
-                        className="rounded border border-slate-200 bg-slate-100 px-2 py-0.5 font-mono text-[10px] text-slate-600 hover:bg-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
-                      >
-                        localhost:8080
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setTempUrlInput("")}
-                        className="rounded border border-slate-200 bg-slate-100 px-2 py-0.5 font-mono text-[10px] text-slate-600 hover:bg-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
-                      >
-                        default (proxy)
-                      </button>
-                    </div>
-
-                    <div className="mt-3 flex justify-end gap-2 border-t border-slate-100 pt-2.5 dark:border-slate-800">
-                      <button
-                        type="button"
-                        onClick={() => setIsUrlPopoverOpen(false)}
-                        className="rounded-md px-2.5 py-1 text-xs text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleSaveBaseUrl}
-                        className="inline-flex items-center gap-1 rounded-md bg-signal-600 px-3 py-1 text-xs font-semibold text-white hover:bg-signal-500 dark:bg-signal-500 dark:text-slate-950 dark:hover:bg-signal-400"
-                      >
-                        <Check className="h-3 w-3" />
-                        Apply
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
+              <LiveApiControl
+                apiBaseUrl={apiBaseUrl}
+                operatorToken={operatorToken}
+                isHealthy={healthQuery.data === true}
+                guardState={guardState}
+                isOpen={isUrlPopoverOpen}
+                focusTokenOnOpen={focusTokenOnOpen}
+                onOpenChange={(open) => {
+                  setIsUrlPopoverOpen(open);
+                  if (!open) {
+                    setFocusTokenOnOpen(false);
+                  }
+                }}
+                onSaveConnection={handleSaveLiveConnection}
+                onClearToken={handleClearOperatorToken}
+                onDisconnect={handleDisconnectLive}
+              />
             )}
 
             {mode === "demo" && (
@@ -465,6 +434,7 @@ function AppContent() {
               networkId={networkId}
               activeTransfer={activeTransfer}
               onTransferCreated={upsertTransfer}
+              onOpenLiveAuth={handleOpenLiveAuth}
             />
           )}
           {tab === "traces" && (
@@ -475,9 +445,12 @@ function AppContent() {
               onSelect={setActiveTransfer}
               onUpdate={upsertTransfer}
               onClearHistory={handleClearHistory}
+              onOpenLiveAuth={handleOpenLiveAuth}
             />
           )}
-          {tab === "faults" && <FaultsView mode={mode} />}
+          {tab === "faults" && (
+            <FaultsView mode={mode} onOpenLiveAuth={handleOpenLiveAuth} />
+          )}
           {tab === "network" && (
             <NetworkView
               mode={mode}
@@ -486,6 +459,7 @@ function AppContent() {
                 setNetworkId(id);
                 showToast(`Switched active network to ${id}`, "info");
               }}
+              onOpenLiveAuth={handleOpenLiveAuth}
             />
           )}
         </main>
