@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Building2, Globe, Plus, UserPlus } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createFinSimApi, getStoredOperatorToken } from "@/api/client";
 import { formatMutationError, isOperatorGuardError } from "@/api/readOnlyGuard";
 import type { Capability, ConnectionMode, InstitutionType } from "@/api/types";
@@ -28,6 +28,7 @@ export function NetworkView({
   onSelectNetwork,
   onOpenLiveAuth,
 }: NetworkViewProps) {
+  const defaultBaseUrl = mode === "live" ? "http://bank-c:9003" : "http://localhost:9003";
   const api = createFinSimApi(mode);
   const queryClient = useQueryClient();
   const { showToast } = useToast();
@@ -35,9 +36,7 @@ export function NetworkView({
   const [id, setId] = useState("bank-c");
   const [name, setName] = useState("Synthetic Bank C");
   const [type, setType] = useState<InstitutionType>("BANK");
-  const [baseUrl, setBaseUrl] = useState(
-    mode === "live" ? "http://bank-c:9003" : "http://localhost:9003",
-  );
+  const [baseUrl, setBaseUrl] = useState(defaultBaseUrl);
   const [capabilities, setCapabilities] = useState<Capability[]>(ALL_CAPABILITIES);
   const [joinAfter, setJoinAfter] = useState(true);
   const [existingMemberId, setExistingMemberId] = useState("");
@@ -45,10 +44,16 @@ export function NetworkView({
     null,
   );
 
+  const previousContext = useRef({ mode, networkId, defaultBaseUrl });
+
   useEffect(() => {
-    setBaseUrl(mode === "live" ? "http://bank-c:9003" : "http://localhost:9003");
+    const previousDefaultBaseUrl = previousContext.current.defaultBaseUrl;
+    setBaseUrl((currentBaseUrl) =>
+      currentBaseUrl === previousDefaultBaseUrl ? defaultBaseUrl : currentBaseUrl,
+    );
     setErrorState(null);
-  }, [mode, networkId]);
+    previousContext.current = { mode, networkId, defaultBaseUrl };
+  }, [mode, networkId, defaultBaseUrl]);
 
   const handleMutationError = (err: unknown, fallback: string) => {
     const isAuthGuard = isOperatorGuardError(err);
