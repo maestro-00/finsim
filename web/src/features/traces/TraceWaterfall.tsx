@@ -14,7 +14,13 @@ import {
   X,
 } from "lucide-react";
 import { useMemo, useState } from "react";
-import type { TraceEventDto, TraceResponse, TransferResponse, TransferState } from "@/api/types";
+import type {
+  ConnectionMode,
+  TraceEventDto,
+  TraceResponse,
+  TransferResponse,
+  TransferState,
+} from "@/api/types";
 import { StateBadge } from "@/components/shared/StateBadge";
 import { useToast } from "@/components/shared/Toast";
 import { cn, formatMoney, formatTimestamp } from "@/lib/utils";
@@ -101,6 +107,7 @@ function StateLifecycleStepper({ state }: { state: TransferState }) {
 }
 
 interface TraceWaterfallProps {
+  mode: ConnectionMode;
   transfer: TransferResponse;
   trace?: TraceResponse;
   onResolve?: (transactionId: string) => void;
@@ -108,6 +115,7 @@ interface TraceWaterfallProps {
 }
 
 export function TraceWaterfall({
+  mode,
   transfer,
   trace,
   onResolve,
@@ -172,19 +180,25 @@ export function TraceWaterfall({
   };
 
   const handleCopyCurl = async () => {
-    const storedBase =
-      typeof window !== "undefined"
-        ? (window.localStorage?.getItem("finsim.apiBaseUrl") ?? "").trim()
-        : "";
-    const origin =
-      storedBase ||
-      (typeof window !== "undefined" ? window.location.origin : "http://localhost:8080");
-    const base = origin.replace(/\/+$/, "");
-    const cmd = `curl -s ${base}/api/v1/transfers/${transfer.transactionId}/trace | jq`;
-    await navigator.clipboard?.writeText(cmd);
-    setCopied(true);
-    showToast("cURL command copied to clipboard", "info");
-    setTimeout(() => setCopied(false), 1800);
+    if (mode === "demo") return;
+    try {
+      const storedBase =
+        typeof window !== "undefined"
+          ? (window.localStorage?.getItem("finsim.apiBaseUrl") ?? "").trim()
+          : "";
+      const origin =
+        storedBase ||
+        (typeof window !== "undefined" ? window.location.origin : "http://localhost:8080");
+      const base = origin.replace(/\/+$/, "");
+      const cmd = `curl -s ${base}/api/v1/transfers/${transfer.transactionId}/trace | jq`;
+      if (!navigator.clipboard?.writeText) throw new Error("Clipboard access is unavailable");
+      await navigator.clipboard.writeText(cmd);
+      setCopied(true);
+      showToast("cURL command copied to clipboard", "info");
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      showToast("Could not copy cURL command. Check clipboard permissions and try again.", "error");
+    }
   };
 
   return (
@@ -225,6 +239,7 @@ export function TraceWaterfall({
           <button
             type="button"
             onClick={handleCopyCurl}
+            disabled={mode === "demo"}
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
           >
             <Copy className="h-3.5 w-3.5" />
@@ -239,6 +254,11 @@ export function TraceWaterfall({
             Export JSON
           </button>
         </div>
+        {mode === "demo" && (
+          <p className="text-[11px] text-slate-500" role="note">
+            cURL copying is available in Live Mode only.
+          </p>
+        )}
       </div>
 
       {/* State Lifecycle Stepper */}

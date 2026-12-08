@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Building2, Globe, Plus, UserPlus } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createFinSimApi, getStoredOperatorToken } from "@/api/client";
 import { formatMutationError, isOperatorGuardError } from "@/api/readOnlyGuard";
 import type { Capability, ConnectionMode, InstitutionType } from "@/api/types";
@@ -44,6 +44,11 @@ export function NetworkView({
   const [errorState, setErrorState] = useState<{ message: string; isAuthGuard: boolean } | null>(
     null,
   );
+
+  useEffect(() => {
+    setBaseUrl(mode === "live" ? "http://bank-c:9003" : "http://localhost:9003");
+    setErrorState(null);
+  }, [mode, networkId]);
 
   const handleMutationError = (err: unknown, fallback: string) => {
     const isAuthGuard = isOperatorGuardError(err);

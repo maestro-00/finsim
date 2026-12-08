@@ -176,6 +176,7 @@ export function TracesView({
               </div>
             )}
             <TraceWaterfall
+              mode={mode}
               transfer={selected}
               trace={traceQuery.data}
               onResolve={(id) => resolveMutation.mutate(id)}

@@ -326,7 +326,7 @@ export function FaultsView({ mode, onOpenLiveAuth }: FaultsViewProps) {
                     <td className="tabular-nums py-2.5 pr-3 text-slate-500">
                       p={f.probability ?? 1}
                       {f.times ? `, times=${f.times}` : ""}
-                      {f.delayMs ? `, delay=${f.delayMs}ms` : ""}
+                      {f.delayMs !== undefined && f.delayMs !== null ? `, delay=${f.delayMs}ms` : ""}
                       {f.seed !== undefined && f.seed !== null ? `, seed=${f.seed}` : ""}
                     </td>
                     <td className="py-2.5 text-right">
