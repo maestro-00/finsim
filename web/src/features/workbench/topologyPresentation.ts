@@ -1,4 +1,17 @@
-import type { TransferResponse } from "@/api/types";
+import type { FaultRuleDto, FaultType, TransferResponse } from "@/api/types";
+
+export function findTimeoutFaultForTarget(
+  faults: FaultRuleDto[],
+  target: string,
+): FaultRuleDto | undefined {
+  return faults.find((fault) => fault.target === target && fault.type === "TIMEOUT");
+}
+
+export function summarizeFaultTypes(faults: FaultRuleDto[]): { type: FaultType; count: number }[] {
+  const counts = new Map<FaultType, number>();
+  for (const fault of faults) counts.set(fault.type, (counts.get(fault.type) ?? 0) + 1);
+  return Array.from(counts, ([type, count]) => ({ type, count }));
+}
 
 export interface StatusPillInfo {
   text: string;

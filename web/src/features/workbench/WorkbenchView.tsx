@@ -19,6 +19,7 @@ import { FaultBadge } from "@/components/shared/StateBadge";
 import { useToast } from "@/components/shared/Toast";
 import { TraceWaterfall } from "@/features/traces/TraceWaterfall";
 import { TopologyCanvas } from "@/features/workbench/TopologyCanvas";
+import { findTimeoutFaultForTarget } from "@/features/workbench/topologyPresentation";
 import { formatMoney, generateIdempotencyKey } from "@/lib/utils";
 import { getDemoBalances } from "@/mocks/demoEngine";
 
@@ -152,7 +153,7 @@ export function WorkbenchView({
 
   const quickToggleTimeout = async (institutionId: string) => {
     setErrorState(null);
-    const existing = (faultsQuery.data ?? []).find((f) => f.target === institutionId);
+    const existing = findTimeoutFaultForTarget(faultsQuery.data ?? [], institutionId);
     try {
       if (existing?.faultId) {
         await api.deleteFault(existing.faultId);
@@ -582,6 +583,7 @@ export function WorkbenchView({
       {/* Bottom Row: Active Transfer Trace Waterfall */}
       {activeTransfer ? (
         <TraceWaterfall
+          mode={mode}
           transfer={activeTransfer}
           trace={traceQuery.data}
           onResolve={(id) => resolveMutation.mutate(id)}

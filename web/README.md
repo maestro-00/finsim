@@ -25,7 +25,7 @@ Open `http://localhost:3000`. The Cockpit starts in **Demo Mode** with a statefu
 
 ```bash
 npm run typecheck
-npm run test        # Vitest unit tests (demoEngine, API client, readOnlyGuard, historyStorage, topologyPresentation, virtualClockUtils)
+npm run test        # Vitest unit and component tests (includes Cockpit fault, trace, and network regressions)
 npm run build
 ```
 

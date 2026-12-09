@@ -16,6 +16,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { FaultRuleDto, Institution, TransferResponse } from "@/api/types";
 import {
   computeParticipantVisualState,
+  summarizeFaultTypes,
   type StatusPillInfo,
 } from "@/features/workbench/topologyPresentation";
 import { cn, formatMoney } from "@/lib/utils";
@@ -64,12 +65,18 @@ function BankNode({ data }: NodeProps<Node<BankNodeData>>) {
           {institution.id}
         </span>
         <div className="flex flex-wrap items-center justify-end gap-1">
-          {hasFault && (
-            <span className="inline-flex items-center gap-1 rounded border border-rose-500/30 bg-rose-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-rose-700 dark:text-rose-300">
-              <ShieldAlert className="h-3 w-3" />
-              {faults[0].type}
-            </span>
-          )}
+          {hasFault &&
+            summarizeFaultTypes(faults).map(({ type, count }) => (
+              <span
+                key={type}
+                title={`${count} ${type} fault${count === 1 ? "" : "s"}`}
+                className="inline-flex items-center gap-1 rounded border border-rose-500/30 bg-rose-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-rose-700 dark:text-rose-300"
+              >
+                <ShieldAlert className="h-3 w-3" />
+                {type}
+                {count > 1 ? ` ×${count}` : ""}
+              </span>
+            ))}
           {statusPills.map((pill) => (
             <span
               key={pill.text}
@@ -112,9 +119,15 @@ function BankNode({ data }: NodeProps<Node<BankNodeData>>) {
         type="button"
         onClick={() => onQuickToggleTimeout(institution.id)}
         className="mt-2 block w-full rounded border border-dashed border-slate-200 py-1 text-center font-mono text-[10px] text-slate-500 transition hover:border-slate-400 hover:text-slate-700 dark:border-slate-800 dark:text-slate-400 dark:hover:border-slate-600 dark:hover:text-slate-200"
-        title={hasFault ? "Click to clear fault" : "Click to toggle TIMEOUT fault"}
+        title={
+          faults.some((fault) => fault.type === "TIMEOUT")
+            ? "Click to clear TIMEOUT fault"
+            : "Click to toggle TIMEOUT fault"
+        }
       >
-        {hasFault ? "Clear fault" : "+ Inject TIMEOUT"}
+        {faults.some((fault) => fault.type === "TIMEOUT")
+          ? "Clear TIMEOUT"
+          : "+ Inject TIMEOUT"}
       </button>
 
       {/* Connection handles */}
