@@ -6,6 +6,7 @@ import io.github.mhnuk2007.finsim.core.ApiErrorCode;
 import io.github.mhnuk2007.finsim.core.ReasonCode;
 import io.github.mhnuk2007.finsim.registry.Capability;
 import io.github.mhnuk2007.finsim.registry.RegistryException;
+import io.github.mhnuk2007.finsim.registry.RegistryExceptions.AdminDisabled;
 import io.github.mhnuk2007.finsim.registry.RegistryExceptions.CapabilityNotSupported;
 import io.github.mhnuk2007.finsim.registry.RegistryExceptions.InstitutionAlreadyExists;
 import io.github.mhnuk2007.finsim.registry.RegistryExceptions.InstitutionNotFound;
@@ -40,6 +41,7 @@ class ErrorCodeContractTest {
 
   private static List<RegistryException> registryExceptions() {
     return List.of(
+        new AdminDisabled(),
         new InvalidInstitution("message"),
         new InstitutionNotFound("bank-x"),
         new InstitutionAlreadyExists("bank-x"),

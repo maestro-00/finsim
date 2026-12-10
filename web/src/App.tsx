@@ -57,10 +57,21 @@ function AppContent() {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
 
+  const initialUrlState = new URLSearchParams(window.location.search);
+  const requestedMode = initialUrlState.get("mode");
   const initialMode: ConnectionMode =
-    import.meta.env.VITE_DEFAULT_MODE === "live" ? "live" : "demo";
+    requestedMode === "live" || requestedMode === "demo"
+      ? requestedMode
+      : import.meta.env.VITE_DEFAULT_MODE === "live"
+        ? "live"
+        : "demo";
+  const requestedTab = initialUrlState.get("tab");
+  const initialTab: TabId = NAV_ITEMS.some((item) => item.id === requestedTab)
+    ? (requestedTab as TabId)
+    : "workbench";
+  const linkedTransactionId = initialUrlState.get("transactionId");
 
-  const [tab, setTab] = useState<TabId>("workbench");
+  const [tab, setTab] = useState<TabId>(initialTab);
   const [mode, setMode] = useState<ConnectionMode>(initialMode);
   const [dark, setDark] = useState(() => {
     try {
@@ -83,6 +94,9 @@ function AppContent() {
   );
   const [activeTransfer, setActiveTransfer] = useState<TransferResponse | null>(() => {
     const initial = loadTransferHistory(initialMode, getStoredApiBaseUrl());
+    if (linkedTransactionId) {
+      return initial.find((transfer) => transfer.transactionId === linkedTransactionId) ?? null;
+    }
     return initial[0] ?? null;
   });
 
@@ -91,6 +105,15 @@ function AppContent() {
 
   const [isUrlPopoverOpen, setIsUrlPopoverOpen] = useState(false);
   const [focusTokenOnOpen, setFocusTokenOnOpen] = useState(false);
+
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setSidebarOpen(false);
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [sidebarOpen]);
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
