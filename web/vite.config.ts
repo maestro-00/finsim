@@ -1,6 +1,6 @@
 import path from "node:path";
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { defineConfig } from "vitest/config";
 
 const apiTarget = process.env.VITE_API_TARGET ?? "http://localhost:8080";
 const basePath = process.env.VITE_BASE_PATH || "/";
@@ -8,6 +8,10 @@ const basePath = process.env.VITE_BASE_PATH || "/";
 export default defineConfig({
   base: basePath,
   plugins: [react()],
+  test: {
+    setupFiles: ["./src/test/setup.ts"],
+    restoreMocks: true,
+  },
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
