@@ -1,6 +1,7 @@
 package io.github.mhnuk2007.finsim.registry.web;
 
 import io.github.mhnuk2007.finsim.registry.RegistryException;
+import io.github.mhnuk2007.finsim.registry.RegistryExceptions.AdminDisabled;
 import io.github.mhnuk2007.finsim.registry.RegistryExceptions.CapabilityNotSupported;
 import io.github.mhnuk2007.finsim.registry.RegistryExceptions.InstitutionAlreadyExists;
 import io.github.mhnuk2007.finsim.registry.RegistryExceptions.InstitutionNotFound;
@@ -31,6 +32,9 @@ class RegistryExceptionHandler {
   }
 
   private static int statusOf(RegistryException e) {
+    if (e instanceof AdminDisabled) {
+      return 403;
+    }
     if (e instanceof InvalidInstitution) {
       return 400;
     }
