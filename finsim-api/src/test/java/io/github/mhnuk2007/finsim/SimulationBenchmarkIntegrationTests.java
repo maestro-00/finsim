@@ -13,6 +13,7 @@ import io.github.mhnuk2007.finsim.simulation.SimulationDtos.SimulationTransition
 import io.github.mhnuk2007.finsim.simulation.SimulationLifecycleService;
 import io.github.mhnuk2007.finsim.simulation.SimulationProperties;
 import io.github.mhnuk2007.finsim.simulation.SimulationProperties.BaselineBalanceProperty;
+import io.github.mhnuk2007.finsim.simulation.SimulationSnapshotExtension;
 import io.github.mhnuk2007.finsim.simulation.internal.SimulationAdvisoryLock;
 import io.github.mhnuk2007.finsim.simulation.internal.SimulationSnapshotRepository;
 import io.github.mhnuk2007.finsim.simulation.internal.SimulationStateRepository;
@@ -51,6 +52,7 @@ class SimulationBenchmarkIntegrationTests {
   @Autowired List<SnapshotParticipant<?>> participants;
   @Autowired SimulationCoordinator coordinator;
   @Autowired Clock wallClock;
+  @Autowired List<SimulationSnapshotExtension> snapshotExtensions;
   @Autowired PlatformTransactionManager transactionManager;
   @Autowired JdbcTemplate jdbcTemplate;
 
@@ -102,7 +104,7 @@ class SimulationBenchmarkIntegrationTests {
     System.out.printf(
         "PostgreSQL: %s | shared_buffers=%s | synchronous_commit=%s%n",
         pgVersion, sharedBuffers, syncCommit);
-    System.out.printf("Recorded cold Flyway V1-V10 migration time: %d ms%n", coldFlywayMs);
+    System.out.printf("Recorded cold Flyway migration time: %d ms%n", coldFlywayMs);
     System.out.println(
         "| Accounts | Capture p50 (ms) | Capture p95 (ms) | Restore p50 (ms) | Restore p95 (ms) | Reset p50 (ms) | Reset p95 (ms) |");
     System.out.println("|---:|---:|---:|---:|---:|---:|---:|");
@@ -123,7 +125,8 @@ class SimulationBenchmarkIntegrationTests {
               snapshotRepository,
               advisoryLock,
               wallClock,
-              transactionManager);
+              transactionManager,
+              snapshotExtensions);
 
       benchService.resetToBaseline();
       SimulationSnapshotSummary baselineSnap =

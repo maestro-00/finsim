@@ -63,7 +63,6 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -116,8 +115,7 @@ public class SimulationLifecycleService {
   private final ObjectMapper objectMapper;
   private final Map<String, VirtualClockSnapshot> clockSnapshots = new ConcurrentHashMap<>();
 
-  @Autowired(required = false)
-  private List<SimulationSnapshotExtension> extensions = List.of();
+  private final List<SimulationSnapshotExtension> extensions;
 
   public SimulationLifecycleService(
       SimulationCoordinator coordinator,
@@ -130,8 +128,10 @@ public class SimulationLifecycleService {
       SimulationSnapshotRepository snapshotRepository,
       SimulationAdvisoryLock advisoryLock,
       Clock wallClock,
-      PlatformTransactionManager transactionManager) {
+      PlatformTransactionManager transactionManager,
+      List<SimulationSnapshotExtension> extensions) {
     this.coordinator = Objects.requireNonNull(coordinator, "coordinator");
+    this.extensions = List.copyOf(extensions);
     this.properties = Objects.requireNonNull(properties, "properties");
     this.controlGuard = Objects.requireNonNull(controlGuard, "controlGuard");
     this.virtualClock = Objects.requireNonNull(virtualClock, "virtualClock");

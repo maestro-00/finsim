@@ -55,7 +55,12 @@ public class TransferPersistenceHelper {
       entity = TransferEntity.from(SimulationRunContext.resolveRunId(runContext), transfer);
     }
 
-    transferRepository.save(entity);
+    if (transfer.settlesAuthorizationHold()) {
+      // Capture and its reversal can persist several transitions inside one settlement transaction.
+      transferRepository.saveAndFlush(entity);
+    } else {
+      transferRepository.save(entity);
+    }
     if (shouldIncrementVersion) {
       transfer.incrementVersion();
     }
