@@ -9,6 +9,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Value;
@@ -94,6 +95,27 @@ class OpenApiDocumentationTests {
         .isNotNull();
     assertThat(JsonPath.<Object>read(response.body(), "$.paths['/api/v1/faults'].delete"))
         .isNotNull();
+  }
+
+  @Test
+  void documentsCardAuthorizationLifecycle() throws Exception {
+    var response = get("/v3/api-docs");
+    assertThat(response.statusCode()).isEqualTo(200);
+    String openApi = response.body();
+    assertThat(
+            JsonPath.<Map<String, Object>>read(
+                openApi, "$.paths['/api/v1/authorizations'].post.responses"))
+        .containsKeys("201", "200", "400", "409", "422");
+    for (String operation :
+        new String[] {
+          "$.paths['/api/v1/authorizations/{authorizationId}'].get",
+          "$.paths['/api/v1/authorizations/{authorizationId}/capture'].post",
+          "$.paths['/api/v1/authorizations/{authorizationId}/void'].post"
+        }) {
+      assertThat(JsonPath.<Object>read(openApi, operation)).isNotNull();
+    }
+    assertThat(JsonPath.<List<String>>read(openApi, "$.components.schemas.Authorization.required"))
+        .contains("remainingHold", "captureTransferIds", "provenance");
   }
 
   @Test

@@ -3,6 +3,7 @@ package io.github.mhnuk2007.finsim.sim;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Predicate;
 
 /**
  * Immutable capture of a {@link VirtualClock}'s state (current virtual instant, baseline, monotonic
@@ -63,6 +64,18 @@ public final class VirtualClockSnapshot {
                     e.entry().priority(),
                     e.entry().eventName()))
         .toList();
+  }
+
+  /** Filters callbacks that a snapshot participant will recreate in the restored run. */
+  public VirtualClockSnapshot withoutEvents(Predicate<String> ownsEvent) {
+    return new VirtualClockSnapshot(
+        now,
+        baseline,
+        nextSequence,
+        owner,
+        pendingEntries.stream()
+            .filter(entry -> !ownsEvent.test(entry.entry().eventName()))
+            .toList());
   }
 
   List<DiscreteVirtualClock.ScheduledEntrySnapshot> entries() {

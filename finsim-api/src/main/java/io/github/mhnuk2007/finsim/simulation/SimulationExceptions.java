@@ -31,4 +31,10 @@ public final class SimulationExceptions {
       super(ApiErrorCode.INVALID_REQUEST, message);
     }
   }
+
+  public static class SnapshotReconciliationRequiredException extends SimulationException {
+    public SnapshotReconciliationRequiredException(String message) {
+      super(ApiErrorCode.RECONCILIATION_REQUIRED, message);
+    }
+  }
 }

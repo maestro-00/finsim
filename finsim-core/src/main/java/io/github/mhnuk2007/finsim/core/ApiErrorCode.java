@@ -55,6 +55,12 @@ public enum ApiErrorCode {
   SIMULATION_RESTORE_FAILED(
       "SIMULATION_RESTORE_FAILED",
       "Simulation restore failed after persistence commit; reset required"),
+  AUTHORIZATION_ALREADY_TERMINAL(
+      "AUTHORIZATION_ALREADY_TERMINAL", "The authorization is already terminal"),
+  AUTHORIZATION_EXPIRED("AUTHORIZATION_EXPIRED", "The authorization has expired"),
+  OVER_CAPTURE_NOT_ALLOWED("OVER_CAPTURE_NOT_ALLOWED", "The capture exceeds the remaining hold"),
+  INSUFFICIENT_AVAILABLE_BALANCE(
+      "INSUFFICIENT_AVAILABLE_BALANCE", "The account cannot fund the requested hold"),
   ADMIN_DISABLED(
       "ADMIN_DISABLED",
       "Administrative endpoints are disabled on this deployment and no valid admin token was sent");

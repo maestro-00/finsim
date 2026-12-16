@@ -99,6 +99,9 @@ public class TransferService {
     this(transferRepository, stageRepository, orchestrator, null, null, null, null);
   }
 
+  @Autowired(required = false)
+  private AuthorizationCaptureResolution authorizationCaptureResolution;
+
   /**
    * Executes or replays a transfer on a network with strict idempotency guarantees.
    *
@@ -192,6 +195,12 @@ public class TransferService {
    */
   public Transfer resolveTransfer(String transactionId) {
     try (WorkPermit ignored = SimulationRunContext.acquirePermitOrDefault(runContext)) {
+      if (authorizationCaptureResolution != null) {
+        Optional<Transfer> capture = authorizationCaptureResolution.resolveCapture(transactionId);
+        if (capture.isPresent()) {
+          return capture.get();
+        }
+      }
       TransferEntity entity =
           transferRepository
               .findById(transactionId)

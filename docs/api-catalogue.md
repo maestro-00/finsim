@@ -153,10 +153,10 @@ Sibling aggregate to `Transfer` with lifecycle `AUTHORIZED -> PARTIALLY_CAPTURED
 
 | Method & Path | Status | Tracking | Notes |
 |---|---|---|---|
-| `POST /api/v1/authorizations` | `[Proposed]` | `#204` / [ADR 0004](adr/0004-card-authorization-lifecycle.md) (`#261`) | Place an authorization hold (`reserved_balance` updated via `LedgerService.placeHold`, `settled_balance` untouched; `expiresAt` scheduled on `VirtualClock`). |
-| `GET /api/v1/authorizations/{authorizationId}` | `[Proposed]` | `#204` / [ADR 0004](adr/0004-card-authorization-lifecycle.md) (`#261`) | Inspect hold state, authorized/captured/remaining amounts, expiry timestamp, and linked capture `transactionId`s. |
-| `POST /api/v1/authorizations/{authorizationId}/capture` | `[Proposed]` | `#204` / [ADR 0004](adr/0004-card-authorization-lifecycle.md) (`#261`) | Capture full or partial amount (over-capture off by default), atomically releasing held reserve and emitting a normal sibling `Transfer`. |
-| `POST /api/v1/authorizations/{authorizationId}/void` | `[Proposed]` | `#204` / [ADR 0004](adr/0004-card-authorization-lifecycle.md) (`#261`) | Release remaining uncaptured hold (`VOIDED`). |
+| `POST /api/v1/authorizations` | `[Shipped]` | `#204` / [ADR 0004](adr/0004-card-authorization-lifecycle.md) (`#261`) | Place an authorization hold (`reserved_balance` updated via `LedgerService.placeHold`, `settled_balance` untouched; `expiresAt` scheduled on `VirtualClock`). |
+| `GET /api/v1/authorizations/{authorizationId}` | `[Shipped]` | `#204` / [ADR 0004](adr/0004-card-authorization-lifecycle.md) (`#261`) | Inspect hold state, authorized, captured, voided, and remaining amounts, expiry timestamp, and linked capture `transactionId`s. |
+| `POST /api/v1/authorizations/{authorizationId}/capture` | `[Shipped]` | `#204` / [ADR 0004](adr/0004-card-authorization-lifecycle.md) (`#261`) | Capture full or partial amount (over-capture disabled), atomically releasing held reserve and emitting a normal sibling `Transfer`. |
+| `POST /api/v1/authorizations/{authorizationId}/void` | `[Shipped]` | `#204` / [ADR 0004](adr/0004-card-authorization-lifecycle.md) (`#261`) | Release remaining uncaptured hold (`VOIDED`). |
 
 > **Refunds convention:** Card refunds create a sibling refund `Transfer` referencing the captured `transactionId` (`POST /api/v1/networks/{networkId}/transfers`), rather than introducing a separate `/api/v1/refunds` or `/finsim/v1/refunds` endpoint.
 
@@ -182,5 +182,5 @@ All M3 and Horizon routes are **`[Planned]`** and require an ADR before implemen
 | Simulation snapshots & reset | Plural `/api/v1/simulations/{snapshots,snapshots/{snapshotId}/restore,reset,status}` guarded by `SimulationControlGuard` | Singular `/api/v1/simulation/*` or `?snapshotId=` query restore |
 | Ledger HTTP reads | `/api/v1/ledger/balances`, `/api/v1/ledger/accounts/{institutionId}/{accountReference}/entries`, `/api/v1/ledger/transactions/{transactionId}` | Duplicate `/api/v1/accounts/...` paths or single-field account IDs |
 | Monetary precision | String decimal, `BigDecimal`, SQL `NUMERIC(22, 8)` | `float`, `double`, or reduced SQL scale |
-| Flyway migrations | Sequential after `V10__simulation_snapshot_reset_restore.sql` (`V11+`) | Colliding version numbers across PRs |
+| Flyway migrations | Sequential after `V11__card_authorizations.sql` (`V12+`) | Colliding version numbers across PRs |
 | Hosted `prod` safety | `finsim.simulation.control-enabled=false`, `finsim.platform.admin-enabled=false`, `finsim.platform.fault-injection-enabled=false`, `finsim.registry.allow-private-addresses=false` | Unprotected admin, fault, or clock/snapshot mutations in `prod` |

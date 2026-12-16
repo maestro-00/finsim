@@ -9,6 +9,7 @@ import io.github.mhnuk2007.finsim.sim.SimulationLifecycleExceptions.SnapshotNotF
 import io.github.mhnuk2007.finsim.simulation.SimulationDtos.SimulationErrorResponse;
 import io.github.mhnuk2007.finsim.simulation.SimulationExceptions.InvalidSimulationRequestException;
 import io.github.mhnuk2007.finsim.simulation.SimulationExceptions.SimulationControlDisabledException;
+import io.github.mhnuk2007.finsim.simulation.SimulationExceptions.SnapshotReconciliationRequiredException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -55,6 +56,13 @@ public class SimulationExceptionHandler {
         .body(
             new SimulationErrorResponse(
                 ApiErrorCode.SNAPSHOT_INTEGRITY_FAILED.code(), ex.getMessage()));
+  }
+
+  @ExceptionHandler(SnapshotReconciliationRequiredException.class)
+  public ResponseEntity<SimulationErrorResponse> handlePendingCapture(
+      SnapshotReconciliationRequiredException ex) {
+    return ResponseEntity.status(HttpStatus.CONFLICT)
+        .body(new SimulationErrorResponse(ex.code(), ex.getMessage()));
   }
 
   @ExceptionHandler(SimulationBusyException.class)

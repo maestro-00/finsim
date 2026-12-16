@@ -90,6 +90,9 @@ public class TransferEntity {
   @Column(name = "provenance", nullable = false, length = 32)
   private String provenance;
 
+  @Column(name = "settles_authorization_hold", nullable = false)
+  private boolean settlesAuthorizationHold;
+
   @Version
   @Column(name = "version", nullable = false)
   private Long version;
@@ -116,6 +119,7 @@ public class TransferEntity {
     entity.networkId = transfer.getNetworkId();
     entity.idempotencyKey = transfer.getIdempotencyKey();
     entity.state = transfer.getState();
+    entity.settlesAuthorizationHold = transfer.settlesAuthorizationHold();
     entity.currentStage = transfer.getCurrentStage();
     entity.fromInstitution = transfer.getFrom().institutionId();
     entity.fromAccount = transfer.getFrom().accountReference();
@@ -168,25 +172,30 @@ public class TransferEntity {
                 .toList()
             : List.of();
 
-    return Transfer.reconstitute(
-        id,
-        networkId,
-        idempotencyKey,
-        state,
-        currentStage,
-        new AccountRef(fromInstitution, fromAccount),
-        new AccountRef(toInstitution, toAccount),
-        Money.of(amount.toPlainString(), currency),
-        reference,
-        reasonCode,
-        emittedBy,
-        pendingAction,
-        needsManualReview,
-        Provenance.valueOf(provenance),
-        history,
-        createdAt,
-        updatedAt,
-        version != null ? version : 0L);
+    Transfer transfer =
+        Transfer.reconstitute(
+            id,
+            networkId,
+            idempotencyKey,
+            state,
+            currentStage,
+            new AccountRef(fromInstitution, fromAccount),
+            new AccountRef(toInstitution, toAccount),
+            Money.of(amount.toPlainString(), currency),
+            reference,
+            reasonCode,
+            emittedBy,
+            pendingAction,
+            needsManualReview,
+            Provenance.valueOf(provenance),
+            history,
+            createdAt,
+            updatedAt,
+            version != null ? version : 0L);
+    if (settlesAuthorizationHold) {
+      transfer.useAuthorizationHoldSettlement();
+    }
+    return transfer;
   }
 
   private static StageOutcome mapOutcome(String stateName) {

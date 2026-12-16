@@ -156,6 +156,15 @@ public class TransferOrchestrator {
       String idempotencyKey,
       CreateTransferRequest request) {
 
+    return orchestrate(transactionId, networkId, idempotencyKey, request, false);
+  }
+
+  public Transfer orchestrate(
+      String transactionId,
+      String networkId,
+      String idempotencyKey,
+      CreateTransferRequest request,
+      boolean settlesAuthorizationHold) {
     AccountRef from =
         new AccountRef(request.from().institutionId(), request.from().accountReference());
     AccountRef to = new AccountRef(request.to().institutionId(), request.to().accountReference());
@@ -178,6 +187,7 @@ public class TransferOrchestrator {
             to,
             money,
             request.reference(),
+            settlesAuthorizationHold,
             ReasonCode.ROUTING_ERROR.code(),
             Emitter.FINSIM,
             "Currency " + money.currency() + " not supported on network " + networkId);
@@ -193,6 +203,7 @@ public class TransferOrchestrator {
           to,
           money,
           request.reference(),
+          settlesAuthorizationHold,
           ReasonCode.CAPABILITY_NOT_SUPPORTED.code(),
           Emitter.FINSIM,
           ex.getMessage());
@@ -205,6 +216,7 @@ public class TransferOrchestrator {
           to,
           money,
           request.reference(),
+          settlesAuthorizationHold,
           ReasonCode.ROUTING_ERROR.code(),
           Emitter.FINSIM,
           ex.getMessage());
@@ -215,6 +227,9 @@ public class TransferOrchestrator {
     Transfer transfer =
         Transfer.create(
             transactionId, networkId, idempotencyKey, from, to, money, request.reference(), now);
+    if (settlesAuthorizationHold) {
+      transfer.useAuthorizationHoldSettlement();
+    }
     transfer.accept("accepted", clock.instant());
     transfer.startProcessing("debit_source", clock.instant());
     persistTransfer(transfer);
@@ -451,7 +466,7 @@ public class TransferOrchestrator {
     Instant debitCallAt = clock.instant();
     Optional<ParticipantClient.LegResponsePayload> debitLegOpt;
     try {
-      debitLegOpt = participantClient.queryLegStatus(fromInst.baseUrl(), transfer.getId(), "DEBIT");
+      debitLegOpt = queryLegStatus(transfer, fromInst, transfer.getId(), "DEBIT");
       if (traceRecorder != null) {
         traceRecorder.recordOutboundCall(
             transfer.getId(),
@@ -558,7 +573,7 @@ public class TransferOrchestrator {
     Instant creditCallAt = clock.instant();
     Optional<ParticipantClient.LegResponsePayload> creditLegOpt;
     try {
-      creditLegOpt = participantClient.queryLegStatus(toInst.baseUrl(), transfer.getId(), "CREDIT");
+      creditLegOpt = queryLegStatus(transfer, toInst, transfer.getId(), "CREDIT");
       if (traceRecorder != null) {
         traceRecorder.recordOutboundCall(
             transfer.getId(),
@@ -720,7 +735,7 @@ public class TransferOrchestrator {
     Instant revCallAt = clock.instant();
     Optional<ParticipantClient.LegResponsePayload> revLegOpt;
     try {
-      revLegOpt = participantClient.queryLegStatus(fromInst.baseUrl(), revTxId, "CREDIT");
+      revLegOpt = queryLegStatus(transfer, fromInst, revTxId, "CREDIT");
       if (traceRecorder != null) {
         traceRecorder.recordOutboundCall(
             transfer.getId(),
@@ -877,6 +892,16 @@ public class TransferOrchestrator {
     return transfer;
   }
 
+  private Optional<ParticipantClient.LegResponsePayload> queryLegStatus(
+      Transfer transfer, Institution institution, String transactionId, String direction) {
+    if (transfer.settlesAuthorizationHold()
+        && !institution.capabilities().contains(Capability.STATUS_QUERY)) {
+      throw new RegistryExceptions.CapabilityNotSupported(
+          institution.id(), Capability.STATUS_QUERY);
+    }
+    return participantClient.queryLegStatus(institution.baseUrl(), transactionId, direction);
+  }
+
   private static String normalizeRejectionReason(String rejectionReason) {
     return rejectionReason != null && !rejectionReason.isBlank() ? rejectionReason : "REJECTED";
   }
@@ -990,12 +1015,16 @@ public class TransferOrchestrator {
       AccountRef to,
       Money money,
       String reference,
+      boolean settlesAuthorizationHold,
       String reasonCode,
       Emitter emitter,
       String details) {
     Instant now = clock.instant();
     Transfer transfer =
         Transfer.create(transactionId, networkId, idempotencyKey, from, to, money, reference, now);
+    if (settlesAuthorizationHold) {
+      transfer.useAuthorizationHoldSettlement();
+    }
     transfer.reject("validate_routing", reasonCode, emitter, details, now);
     persistTransfer(transfer);
 
@@ -1014,7 +1043,7 @@ public class TransferOrchestrator {
   }
 
   private void recordLedgerReversal(Transfer transfer, Institution fromInst) {
-    if (ledgerService == null) {
+    if (ledgerService == null || transfer.settlesAuthorizationHold()) {
       return;
     }
     String debitKey = transfer.getId() + ":debit";
@@ -1045,7 +1074,7 @@ public class TransferOrchestrator {
       AccountRef debitAccount,
       AccountRef creditAccount,
       String description) {
-    if (ledgerService == null) {
+    if (ledgerService == null || transfer.settlesAuthorizationHold()) {
       return;
     }
     ledgerService.postEntry(

@@ -18,7 +18,8 @@ FinSim uses **PostgreSQL 17** exclusively across all environments. There is no H
   - `finsim-api/src/main/resources/db/migration/V8__add_atm_withdrawals_and_registry_expansion.sql`: expands registry `institution_type` (`ATM`) and `capability` (`CASH_DISPENSE`) constraints and creates `atm_withdrawals` table (#33 / ADR 0002).
   - `finsim-api/src/main/resources/db/migration/V9__double_entry_ledger.sql`: adds `simulation_run_id` run-scoping across `transfers`, `transfer_trace_events`, and `atm_withdrawals`, and creates `accounts`, append-only `journal_entries` & `journal_postings`, immutability rules, and deferred per-currency balance trigger `chk_journal_postings_balanced` (closed #28 in #258; see [architecture/ledger.md](architecture/ledger.md)).
   - `finsim-api/src/main/resources/db/migration/V10__simulation_snapshot_reset_restore.sql`: creates `simulation_state` (single-row active run ID and `ACTIVE` / `RESTORE_PENDING` / `FAILED_RESTORE` lifecycle guard) and `simulation_snapshots` (named simulation snapshots with serialized participant payloads and SHA-256 content checksum) for [#32](https://github.com/mhnuk2007/finsim/issues/32) / [ADR 0005](adr/0005-simulation-snapshot-reset-restore.md) ([#291](https://github.com/mhnuk2007/finsim/pull/291)).
-  - Version numbering is globally sequential (`V1`, `V2`, `V3`, `V4`, `V5`, `V6`, `V7`, `V8`, `V9`, `V10`, ...) across all modules.
+  - `finsim-api/src/main/resources/db/migration/V11__card_authorizations.sql` adds run-scoped authorizations, capture attempts, lifecycle and idempotency events, and the transfer settlement mode for [#204](https://github.com/mhnuk2007/finsim/issues/204).
+  - Version numbering is globally sequential (`V1`, `V2`, `V3`, `V4`, `V5`, `V6`, `V7`, `V8`, `V9`, `V10`, `V11`, ...) across all modules.
 - **Common Audit and Concurrency Columns**: Every persistent entity table maintains:
   - `created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP`
   - `updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP`
@@ -204,6 +205,13 @@ Append-only debit/credit posting lines (the sole source of financial truth), pro
 
 ---
 
+### Card Authorizations (V11)
+
+- `authorizations` stores the cardholder, merchant, state, virtual deadline, and scale-8 monetary amounts for each run. Its composite primary key is `(simulation_run_id, id)`. The runtime serializes monetary transitions with row locks.
+- `authorization_captures` records each attempt's stable transfer ID, amount, outcome, and final-capture flag. A partial unique index allows one unsettled attempt per authorization. Restored holds retain their completed transfer links to historical runs.
+- `authorization_events` stores virtual and wall timestamps, request fingerprints, and the original idempotent responses. Create keys are unique within the run. Capture and void share a key namespace within each authorization and run.
+- `transfers.settles_authorization_hold` routes successful local settlement through the hold owner. Its default preserves ordinary transfer accounting for existing rows.
+
 ### Simulation Lifecycle & Snapshots (`V10__simulation_snapshot_reset_restore.sql`)
 
 Added in Issue [#32](https://github.com/mhnuk2007/finsim/issues/32) / PR [#291](https://github.com/mhnuk2007/finsim/pull/291) per Accepted [ADR 0005](adr/0005-simulation-snapshot-reset-restore.md).
@@ -329,7 +337,7 @@ public class TestcontainersConfiguration {
 }
 ```
 
-This dynamically spins up a fresh, isolated PostgreSQL 17 container, applies all Flyway migrations (`V1` through `V10`), runs the test suite, and cleanly tears down the container afterward.
+This dynamically spins up a fresh, isolated PostgreSQL 17 container, applies all Flyway migrations (`V1` through `V11`), runs the test suite, and cleanly tears down the container afterward.
 
 ### Running with Testcontainers Interactively
 You can run the full API application against an ephemeral Testcontainers database without Docker Compose:

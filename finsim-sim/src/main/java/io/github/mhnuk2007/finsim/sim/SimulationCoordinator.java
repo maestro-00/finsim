@@ -274,6 +274,14 @@ public final class SimulationCoordinator {
    */
   public TransitionResult restore(
       CapturedSimulationSnapshot snapshot, String targetRunId, PersistenceStep dbStep) {
+    return restore(snapshot, targetRunId, dbStep, runId -> {});
+  }
+
+  public TransitionResult restore(
+      CapturedSimulationSnapshot snapshot,
+      String targetRunId,
+      PersistenceStep dbStep,
+      PersistenceStep afterParticipantCommit) {
     Objects.requireNonNull(snapshot, "snapshot must not be null");
     Objects.requireNonNull(targetRunId, "targetRunId must not be null");
     Objects.requireNonNull(dbStep, "dbStep must not be null");
@@ -305,6 +313,7 @@ public final class SimulationCoordinator {
         entry.participant().commit(entry.prepared());
       }
 
+      afterParticipantCommit.execute(targetRunId);
       finalState = SimulationLifecycleState.ACTIVE;
       finalRunId = targetRunId;
       long durationMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedNs);

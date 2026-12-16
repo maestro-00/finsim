@@ -81,9 +81,9 @@ The original specification contained the following problems. These are the decis
 8. **Simulation timing.** Determinism is a design rule from day one (seeded randomness, no hidden wall-clock dependence, recorded external calls). The *replay engine* ships in M3. Earlier phase tables that placed simulation in different phases are superseded by this page.
 9. **Phase table.** This roadmap replaces the phase tables in the original README, requirements, and TAS. Stub-first still applies: where a later domain needs an early hook (for example ISO 20022), a stub ships first.
 
-## 6. Card authorization model (planned for M2)
+## 6. Card authorization model (M2)
 
-Card payments need an authorization step that the original TAS lacked.
+FinSim supports platform-managed card holds under [ADR 0004](adr/0004-card-authorization-lifecycle.md). See [Card authorization architecture](architecture/authorizations.md) for settlement, expiry, and recovery.
 
 **`Authorization` aggregate** (sibling to the transfer aggregate):
 
@@ -94,8 +94,8 @@ AUTHORIZED → PARTIALLY_CAPTURED → CAPTURED
 ```
 
 - **Authorize:** places a hold. Amount held is tracked separately from available balance.
-- **Capture:** creates a normal transfer for the captured amount. Capture amount may be less than authorized (partial capture). Over-capture is configurable and off by default.
-- **Void:** releases the remaining hold before capture.
+- **Capture:** creates a normal transfer for the captured amount. Capture amount may be less than authorized (partial capture). The platform-managed API rejects over-capture.
+- **Void:** releases the remaining hold, including after a partial capture.
 - **Expiry:** an uncaptured hold lapses on the virtual clock.
 - **Refund:** a new transfer referencing the captured one, with its own idempotency key and lifecycle.
 - **Exposure timing for cards:** created at authorization, released at capture and finality.

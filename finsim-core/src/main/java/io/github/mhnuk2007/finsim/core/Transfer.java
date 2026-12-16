@@ -31,6 +31,7 @@ public class Transfer {
   private final String reference;
   private final Provenance provenance;
   private final Instant createdAt;
+  private boolean settlesAuthorizationHold;
 
   private TransferState state;
   private String currentStage;
@@ -442,6 +443,14 @@ public class Transfer {
 
   public Provenance getProvenance() {
     return provenance;
+  }
+
+  public boolean settlesAuthorizationHold() {
+    return settlesAuthorizationHold;
+  }
+
+  public void useAuthorizationHoldSettlement() {
+    this.settlesAuthorizationHold = true;
   }
 
   public Instant getCreatedAt() {

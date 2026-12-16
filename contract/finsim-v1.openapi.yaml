@@ -741,6 +741,154 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
 
+  /api/v1/authorizations:
+    post:
+      tags: [Network API]
+      operationId: createAuthorization
+      summary: Reserve funds for a card authorization.
+      description: |
+        Matching keys replay the original response. The platform reserves funds in the active simulation run.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AuthorizeRequest" }
+      responses:
+        "201":
+          description: Authorization created.
+          headers:
+            Location:
+              description: URL of the new authorization.
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Authorization" }
+        "200":
+          description: Original authorization replayed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Authorization" }
+        "400":
+          description: Invalid request or missing Idempotency-Key.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: Key conflict or simulation busy.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422":
+          description: Insufficient funds or invalid participant routing.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/v1/authorizations/{authorizationId}:
+    get:
+      tags: [Network API]
+      operationId: getAuthorization
+      summary: Read a card authorization in the active run.
+      description: Returns the reserved amount, expiration and links to completed captures.
+      parameters:
+        - name: authorizationId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Authorization state and settled capture links.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Authorization" }
+        "404":
+          description: Authorization was not found in this run.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/v1/authorizations/{authorizationId}/capture:
+    post:
+      tags: [Network API]
+      operationId: captureAuthorization
+      summary: Capture all or part of the remaining card hold.
+      description: |
+        Defaults to capturing the remaining hold. With finalCapture enabled, the uncaptured remainder is released. A rejected or UNKNOWN transfer preserves the hold. Resolve an UNKNOWN capture using its transfer ID and the transfer resolve endpoint.
+      parameters:
+        - name: authorizationId
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CaptureAuthorizationRequest" }
+      responses:
+        "200":
+          description: Authorization and capture transfer outcome.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Authorization" }
+        "400":
+          description: Invalid request or missing Idempotency-Key.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          description: Authorization was not found in this run.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: Key conflict, terminal or expired authorization, unresolved capture, or simulation busy.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422":
+          description: Capture exceeds the remaining hold.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/v1/authorizations/{authorizationId}/void:
+    post:
+      tags: [Network API]
+      operationId: voidAuthorization
+      summary: Release the uncaptured card hold.
+      description: |
+        Earlier settled captures remain in place. A pending capture must be reconciled before voiding.
+      parameters:
+        - name: authorizationId
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: Authorization voided or original void replayed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Authorization" }
+        "400":
+          description: Missing or invalid Idempotency-Key.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          description: Authorization was not found in this run.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: Key conflict, terminal or expired authorization, unresolved capture, or simulation busy.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
   /api/v1/clock:
     get:
       tags: [Simulation Control]
@@ -824,7 +972,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "409":
-          description: Cannot capture snapshot while lifecycle transition or work quiescence conflicts (`SIMULATION_BUSY`).
+          description: Cannot capture a snapshot during a lifecycle or work-quiescence conflict (`SIMULATION_BUSY`) or with an unsettled card capture (`RECONCILIATION_REQUIRED`).
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -1370,6 +1518,64 @@ components:
       properties:
         institutionId: { type: string, description: Id of the institution to add to the network. }
 
+    AuthorizeRequest:
+      type: object
+      required: [networkId, from, to, money]
+      not:
+        required: [ttl, expiresAt]
+      properties:
+        networkId: { type: string, minLength: 1, maxLength: 64 }
+        from: { $ref: "#/components/schemas/AccountRef" }
+        to: { $ref: "#/components/schemas/AccountRef" }
+        money: { $ref: "#/components/schemas/Money" }
+        ttl:
+          type: string
+          format: duration
+          description: Positive virtual duration. Defaults to PT168H when both expiry fields are omitted.
+          examples: [PT2H]
+        expiresAt:
+          type: string
+          format: date-time
+          description: Virtual expiration strictly after the current virtual time.
+
+    CaptureAuthorizationRequest:
+      type: object
+      properties:
+        amount:
+          type: string
+          pattern: '^[0-9]{1,14}(\.[0-9]{1,8})?$'
+          description: Positive decimal amount in the authorization currency. Omit to capture the remaining hold.
+          examples: ["80.00"]
+        finalCapture:
+          type: boolean
+          default: false
+          description: Releases any uncaptured remainder and closes the hold.
+
+    Authorization:
+      type: object
+      required: [authorizationId, networkId, from, to, currency, state, authorizedAmount, capturedAmount, voidedAmount, remainingHold, expiresAt, captureTransferIds, provenance]
+      properties:
+        authorizationId: { type: string }
+        networkId: { type: string }
+        from: { $ref: "#/components/schemas/AccountRef" }
+        to: { $ref: "#/components/schemas/AccountRef" }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        state: { type: string, enum: [AUTHORIZED, PARTIALLY_CAPTURED, CAPTURED, VOIDED, EXPIRED] }
+        authorizedAmount: { type: string }
+        capturedAmount: { type: string }
+        voidedAmount: { type: string }
+        remainingHold: { type: string }
+        expiresAt: { type: string, format: date-time }
+        captureTransferIds:
+          type: array
+          description: IDs of completed capture transfers.
+          items: { type: string }
+        provenance: { type: string, enum: [SYNTHETIC] }
+        captureTransferId:
+          type: string
+          description: Transfer submitted by this capture request, including rejected and ambiguous attempts.
+        captureTransferState: { type: string, enum: [COMPLETED, REJECTED, UNKNOWN] }
+
     Error:
       type: object
       required: [code, message]
@@ -1380,11 +1586,12 @@ components:
             Machine-readable API error code for an HTTP 4xx/5xx response. A transfer that is
             rejected during orchestration is not an Error: it is returned as a Transfer with
             state REJECTED and a reasonCode.
-          examples: [INVALID_REQUEST, MISSING_IDEMPOTENCY_KEY, IDEMPOTENCY_CONFLICT, RECONCILIATION_REQUIRED, TRANSFER_NOT_RESOLVABLE, NOT_FOUND, NETWORK_NOT_FOUND, INVALID_INSTITUTION, INSTITUTION_NOT_FOUND, INSTITUTION_ALREADY_EXISTS, NETWORK_ALREADY_EXISTS, NOT_A_MEMBER, INSTITUTION_SUSPENDED, ADMIN_DISABLED, CAPABILITY_NOT_SUPPORTED, SIMULATION_CONTROL_DISABLED, SIMULATION_BUSY, SNAPSHOT_NOT_FOUND, SNAPSHOT_INCOMPATIBLE, SNAPSHOT_INTEGRITY_FAILED, SIMULATION_RESTORE_FAILED]
+          examples: [INVALID_REQUEST, MISSING_IDEMPOTENCY_KEY, IDEMPOTENCY_CONFLICT, RECONCILIATION_REQUIRED, TRANSFER_NOT_RESOLVABLE, NOT_FOUND, NETWORK_NOT_FOUND, INVALID_INSTITUTION, INSTITUTION_NOT_FOUND, INSTITUTION_ALREADY_EXISTS, NETWORK_ALREADY_EXISTS, NOT_A_MEMBER, INSTITUTION_SUSPENDED, ADMIN_DISABLED, CAPABILITY_NOT_SUPPORTED, SIMULATION_CONTROL_DISABLED, SIMULATION_BUSY, SNAPSHOT_NOT_FOUND, SNAPSHOT_INCOMPATIBLE, SNAPSHOT_INTEGRITY_FAILED, SIMULATION_RESTORE_FAILED, AUTHORIZATION_ALREADY_TERMINAL, AUTHORIZATION_EXPIRED, OVER_CAPTURE_NOT_ALLOWED, INSUFFICIENT_AVAILABLE_BALANCE]
         message: { type: string }
         stage: { type: string }
         emittedBy: { type: string, enum: [FINSIM, SOURCE, DESTINATION] }
         traceId: { type: string }
+        transferId: { type: string, description: Capture transfer requiring reconciliation. }
 
     NetworkDirectory:
       type: object

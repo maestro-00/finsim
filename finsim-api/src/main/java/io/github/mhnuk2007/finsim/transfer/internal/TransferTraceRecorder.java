@@ -8,6 +8,7 @@ import io.github.mhnuk2007.finsim.transfer.TransferDtos.TraceEventDto;
 import io.github.mhnuk2007.finsim.transfer.TransferDtos.TraceResponse;
 import java.time.Instant;
 import java.util.List;
+import java.util.function.Supplier;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -23,6 +24,7 @@ public class TransferTraceRecorder {
   private final TransferTraceEventRepository repository;
   private final ObjectMapper objectMapper;
   private final SimulationRunContext runContext;
+  private final ThreadLocal<Instant> businessTime = new ThreadLocal<>();
 
   @Autowired
   public TransferTraceRecorder(
@@ -48,9 +50,18 @@ public class TransferTraceRecorder {
     this.runContext = runContext;
   }
 
+  public <T> T atVirtualTime(Instant instant, Supplier<T> action) {
+    businessTime.set(instant);
+    try {
+      return action.get();
+    } finally {
+      businessTime.remove();
+    }
+  }
+
   @Transactional(propagation = Propagation.REQUIRED)
   public void recordStage(String transferId, String stage, Instant at) {
-    recordStage(transferId, stage, at, null);
+    recordStage(transferId, stage, at, businessTime.get());
   }
 
   @Transactional(propagation = Propagation.REQUIRED)
@@ -75,7 +86,7 @@ public class TransferTraceRecorder {
   @Transactional(propagation = Propagation.REQUIRED)
   public void recordStateChange(
       String transferId, String stage, TransferState fromState, TransferState toState, Instant at) {
-    recordStateChange(transferId, stage, fromState, toState, at, null);
+    recordStateChange(transferId, stage, fromState, toState, at, businessTime.get());
   }
 
   @Transactional(propagation = Propagation.REQUIRED)
@@ -106,7 +117,7 @@ public class TransferTraceRecorder {
   @Transactional(propagation = Propagation.REQUIRED)
   public void recordFaultInjected(
       String transferId, String stage, String target, String faultId, Instant at) {
-    recordFaultInjected(transferId, stage, target, faultId, at, null);
+    recordFaultInjected(transferId, stage, target, faultId, at, businessTime.get());
   }
 
   @Transactional(propagation = Propagation.REQUIRED)
@@ -143,7 +154,8 @@ public class TransferTraceRecorder {
       Object response,
       Long durationMs,
       Instant at) {
-    recordOutboundCall(transferId, stage, target, request, response, durationMs, at, null);
+    recordOutboundCall(
+        transferId, stage, target, request, response, durationMs, at, businessTime.get());
   }
 
   @Transactional(propagation = Propagation.REQUIRED)
