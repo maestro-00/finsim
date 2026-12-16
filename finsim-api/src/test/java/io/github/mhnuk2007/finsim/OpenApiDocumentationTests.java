@@ -105,14 +105,15 @@ class OpenApiDocumentationTests {
     assertThat(
             JsonPath.<Map<String, Object>>read(
                 openApi, "$.paths['/api/v1/authorizations'].post.responses"))
-        .containsKeys("201", "200", "400", "409", "422");
-    for (String operation :
-        new String[] {
-          "$.paths['/api/v1/authorizations/{authorizationId}'].get",
-          "$.paths['/api/v1/authorizations/{authorizationId}/capture'].post",
-          "$.paths['/api/v1/authorizations/{authorizationId}/void'].post"
-        }) {
-      assertThat(JsonPath.<Object>read(openApi, operation)).isNotNull();
+        .containsKeys("201", "200", "400", "409", "422", "500");
+    assertThat(
+            JsonPath.<Object>read(
+                openApi, "$.paths['/api/v1/authorizations/{authorizationId}'].get"))
+        .isNotNull();
+    for (String action : List.of("capture", "void")) {
+      String path = "$.paths['/api/v1/authorizations/{authorizationId}/" + action + "'].post";
+      assertThat(JsonPath.<Map<String, Object>>read(openApi, path + ".responses"))
+          .containsKey("500");
     }
     assertThat(JsonPath.<List<String>>read(openApi, "$.components.schemas.Authorization.required"))
         .contains("remainingHold", "captureTransferIds", "provenance");

@@ -4,7 +4,9 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import io.github.mhnuk2007.finsim.authorization.AuthorizationException;
 import io.github.mhnuk2007.finsim.core.ApiErrorCode;
 import io.github.mhnuk2007.finsim.sim.SimulationLifecycleExceptions.SimulationBusyException;
+import io.github.mhnuk2007.finsim.sim.SimulationLifecycleExceptions.SimulationRestoreFailedException;
 import java.time.DateTimeException;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -42,5 +44,13 @@ public class AuthorizationExceptionHandler {
   public ResponseEntity<ErrorResponse> busy(SimulationBusyException ex) {
     return ResponseEntity.status(409)
         .body(new ErrorResponse(ApiErrorCode.SIMULATION_BUSY.code(), ex.getMessage(), null));
+  }
+
+  @ExceptionHandler(SimulationRestoreFailedException.class)
+  public ResponseEntity<ErrorResponse> restoreFailed(SimulationRestoreFailedException ex) {
+    return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+        .body(
+            new ErrorResponse(
+                ApiErrorCode.SIMULATION_RESTORE_FAILED.code(), ex.getMessage(), null));
   }
 }

@@ -421,6 +421,31 @@ class SimulationLifecyclePersistenceIntegrationTests {
     assertThat(JsonPath.<String>read(transferFailedRes.body(), "$.code"))
         .isEqualTo("SIMULATION_RESTORE_FAILED");
 
+    String authorizationsPath = "/api/v1/authorizations";
+    HttpResponse<String> authorizeFailedRes =
+        postJson(
+            authorizationsPath,
+            "idem-auth-failed",
+            """
+            {
+              "networkId":"sandbox",
+              "from":{"institutionId":"bank-a","accountReference":"ACC-1"},
+              "to":{"institutionId":"bank-b","accountReference":"ACC-2"},
+              "money":{"amount":"10.00","currency":"USD"}
+            }
+            """);
+    HttpResponse<String> captureFailedRes =
+        postJson(authorizationsPath + "/auth-test/capture", "idem-capture-failed", "{}");
+    HttpResponse<String> voidFailedRes =
+        postJson(authorizationsPath + "/auth-test/void", "idem-void-failed", "");
+    for (HttpResponse<String> response :
+        List.of(authorizeFailedRes, captureFailedRes, voidFailedRes)) {
+      assertThat(response.statusCode()).isEqualTo(500);
+      assertThat(JsonPath.<String>read(response.body(), "$.code"))
+          .isEqualTo("SIMULATION_RESTORE_FAILED");
+      assertThat(JsonPath.<String>read(response.body(), "$.message")).isNotBlank();
+    }
+
     // Reset recovers both coordinator & DB cleanly back to ACTIVE
     doCallRealMethod().when(clockParticipant).commit(any());
     SimulationTransitionResponse recovered = lifecycleService.resetToBaseline();

@@ -70,6 +70,13 @@ public class AuthorizationController {
         content =
             @Content(
                 mediaType = MediaType.APPLICATION_JSON_VALUE,
+                schema = @Schema(implementation = ErrorResponse.class))),
+    @ApiResponse(
+        responseCode = "500",
+        description = "Simulation restore failed and reset is required (SIMULATION_RESTORE_FAILED)",
+        content =
+            @Content(
+                mediaType = MediaType.APPLICATION_JSON_VALUE,
                 schema = @Schema(implementation = ErrorResponse.class)))
   })
   public ResponseEntity<AuthorizationResponse> authorize(
@@ -147,6 +154,13 @@ public class AuthorizationController {
         content =
             @Content(
                 mediaType = MediaType.APPLICATION_JSON_VALUE,
+                schema = @Schema(implementation = ErrorResponse.class))),
+    @ApiResponse(
+        responseCode = "500",
+        description = "Simulation restore failed and reset is required (SIMULATION_RESTORE_FAILED)",
+        content =
+            @Content(
+                mediaType = MediaType.APPLICATION_JSON_VALUE,
                 schema = @Schema(implementation = ErrorResponse.class)))
   })
   public AuthorizationResponse capture(
@@ -185,6 +199,13 @@ public class AuthorizationController {
     @ApiResponse(
         responseCode = "409",
         description = "Key conflict, terminal hold, pending capture, or simulation busy",
+        content =
+            @Content(
+                mediaType = MediaType.APPLICATION_JSON_VALUE,
+                schema = @Schema(implementation = ErrorResponse.class))),
+    @ApiResponse(
+        responseCode = "500",
+        description = "Simulation restore failed and reset is required (SIMULATION_RESTORE_FAILED)",
         content =
             @Content(
                 mediaType = MediaType.APPLICATION_JSON_VALUE,

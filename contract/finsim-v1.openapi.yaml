@@ -785,6 +785,11 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
+        "500":
+          description: Simulation restore failed and reset is required (SIMULATION_RESTORE_FAILED).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
 
   /api/v1/authorizations/{authorizationId}:
     get:
@@ -853,6 +858,11 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
+        "500":
+          description: Simulation restore failed and reset is required (SIMULATION_RESTORE_FAILED).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
 
   /api/v1/authorizations/{authorizationId}/void:
     post:
@@ -885,6 +895,11 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
         "409":
           description: Key conflict, terminal or expired authorization, unresolved capture, or simulation busy.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500":
+          description: Simulation restore failed and reset is required (SIMULATION_RESTORE_FAILED).
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
