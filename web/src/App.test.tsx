@@ -61,6 +61,7 @@ beforeEach(() => {
   document.documentElement.classList.remove("dark");
   api.listNetworks.mockResolvedValue([]);
   api.checkHealth.mockResolvedValue(true);
+  api.getTransfer.mockResolvedValue(savedTransfer);
 });
 
 afterEach(() => {
@@ -85,12 +86,12 @@ describe("App shell", () => {
     await waitFor(() =>
       expect(screen.getByTestId("workbench-state")).toHaveAttribute("data-mode", "live"),
     );
-    expect(screen.getByTestId("workbench-state")).toHaveTextContent("tx-restored");
+    expect(screen.getByTestId("workbench-state")).toHaveTextContent("no-active-transfer");
     await user.click(screen.getByRole("button", { name: "Demo Mode" }));
     expect(screen.getByTestId("workbench-state")).toHaveAttribute("data-mode", "demo");
   });
 
-  it("restores mode, tab, and selected transfer from a deep link", () => {
+  it("fetches the selected transfer from a deep link", async () => {
     window.localStorage.setItem(
       getHistoryStorageKey("live"),
       JSON.stringify([savedTransfer]),
@@ -98,12 +99,12 @@ describe("App shell", () => {
     window.history.replaceState(
       {},
       "",
-      `/?mode=live&tab=traces&transactionId=${savedTransfer.transactionId}`,
+      `/?mode=live&tab=traces&tx=${savedTransfer.transactionId}`,
     );
 
     renderWithProviders(<App />);
 
-    expect(screen.getByTestId("traces-state")).toHaveTextContent("tx-restored");
+    await waitFor(() => expect(screen.getByTestId("traces-state")).toHaveTextContent("tx-restored"));
     expect(screen.getByRole("button", { name: "Live API" })).toHaveClass("bg-white");
   });
 
