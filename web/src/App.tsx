@@ -178,9 +178,13 @@ function AppShell({
     }
   }, [networksQuery.data, networkId, setNetworkId]);
 
-  const upsertTransfer = (tx: TransferResponse) => {
+  const selectTransfer = (tx: TransferResponse) => {
     setActiveTransfer(tx);
     setPendingTxId(null);
+  };
+
+  const upsertTransfer = (tx: TransferResponse) => {
+    selectTransfer(tx);
     queryClient.invalidateQueries({ queryKey: ["transfers"] });
   };
 
@@ -536,11 +540,8 @@ function AppShell({
               mode={mode}
               networkId={networkId}
               selected={activeTransfer}
-              onSelect={(tx) => {
-                setActiveTransfer(tx);
-                setPendingTxId(null);
-              }}
-              onUpdate={upsertTransfer}
+              onSelect={selectTransfer}
+              onUpdate={selectTransfer}
 
               onOpenLiveAuth={handleOpenLiveAuth}
             />

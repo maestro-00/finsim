@@ -21,6 +21,14 @@ interface TracesViewProps {
   onOpenLiveAuth?: () => void;
 }
 
+interface ResolveScope {
+  mode: ConnectionMode;
+  apiBaseUrl: string;
+}
+
+const historyButtonClass =
+  "inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800";
+
 export function TracesView({
   mode: propMode,
   networkId,
@@ -43,9 +51,20 @@ export function TracesView({
   const [offset, setOffset] = useState(0);
   useEffect(() => setOffset(0), [mode, apiBaseUrl, networkId]);
   const selectionRequest = useRef(0);
-  useLayoutEffect(() => () => {
-    selectionRequest.current += 1;
+  const resolveScope = useRef<ResolveScope | null>(null);
+  useLayoutEffect(() => {
+    resolveScope.current = { mode, apiBaseUrl };
+    return () => {
+      resolveScope.current = null;
+      selectionRequest.current += 1;
+    };
   }, [mode, apiBaseUrl, networkId]);
+  const selectedId = selected?.transactionId;
+  const activeTransferId = useRef(selectedId);
+  useLayoutEffect(() => {
+    activeTransferId.current = selectedId;
+    setResolveErrorState(null);
+  }, [selectedId, mode, apiBaseUrl, networkId]);
   const historyQuery = useQuery({
     queryKey: ["transfers", mode, apiBaseUrl, networkId, offset],
     queryFn: () => api.listTransfers({ networkId, limit: 25, offset }),
@@ -71,13 +90,17 @@ export function TracesView({
   });
 
   const resolveMutation = useMutation({
-    mutationFn: (id: string) => api.resolveTransfer(id),
-    onSuccess: (tx) => {
-      setResolveErrorState(null);
-      onUpdate(tx);
-      queryClient.invalidateQueries({ queryKey: ["trace", mode, apiBaseUrl] });
+    mutationFn: ({ id }: { id: string; scope: ResolveScope }) => api.resolveTransfer(id),
+    onSuccess: (tx, { id, scope }) => {
+      if (resolveScope.current === scope && activeTransferId.current === id && tx.transactionId === id) {
+        setResolveErrorState(null);
+        onUpdate(tx);
+      }
+      queryClient.invalidateQueries({ queryKey: ["transfers"] });
+      queryClient.invalidateQueries({ queryKey: ["trace", scope.mode, scope.apiBaseUrl, id] });
     },
-    onError: (err) => {
+    onError: (err, { id, scope }) => {
+      if (resolveScope.current !== scope || activeTransferId.current !== id) return;
       const isAuthGuard = isOperatorGuardError(err);
       const msg = formatMutationError(
         err,
@@ -102,8 +125,13 @@ export function TracesView({
           <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
             Transfers & Lookup
           </h2>
-          <button type="button" onClick={() => historyQuery.refetch()} aria-label="Refresh transfers"
-            className="inline-flex items-center gap-1 text-xs">
+          <button
+            type="button"
+            onClick={() => historyQuery.refetch()}
+            disabled={historyQuery.isFetching}
+            aria-label="Refresh transfers"
+            className={historyButtonClass}
+          >
             <RefreshCw className="h-3 w-3" /> Refresh
           </button>
         </div>
@@ -132,8 +160,22 @@ export function TracesView({
         )}
 
         <div className="divide-y divide-slate-100 dark:divide-slate-800">
-          {historyQuery.isLoading ? <p>Loading transfers…</p> : historyQuery.isError ? (
-            <p>Could not load transfers. <button type="button" onClick={() => historyQuery.refetch()}>Retry</button></p>
+          {historyQuery.isLoading ? (
+            <p role="status" className="py-6 text-center text-xs text-slate-600 dark:text-slate-400">
+              Loading transfers…
+            </p>
+          ) : historyQuery.isError ? (
+            <div className="flex items-center justify-between gap-2 py-3 text-xs text-slate-600 dark:text-slate-400">
+              <p role="alert">Could not load transfers.</p>
+              <button
+                type="button"
+                onClick={() => historyQuery.refetch()}
+                disabled={historyQuery.isFetching}
+                className={historyButtonClass}
+              >
+                Retry
+              </button>
+            </div>
           ) : history.length === 0 ? (
             <p className="py-6 text-center text-xs text-slate-600 dark:text-slate-400">
               No transfers recorded yet. Execute one in Workbench or look up a transactionId above.
@@ -169,11 +211,24 @@ export function TracesView({
             ))
           )}
         </div>
-        <div className="flex items-center justify-between text-xs">
-          <button type="button" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - 25))}>Previous</button>
+        <div className="flex items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400">
+          <button
+            type="button"
+            disabled={offset === 0}
+            onClick={() => setOffset(Math.max(0, offset - 25))}
+            className={historyButtonClass}
+          >
+            Previous
+          </button>
           <span>{historyQuery.data?.total ?? 0} transfers</span>
-          <button type="button" disabled={!historyQuery.data || offset + 25 >= historyQuery.data.total}
-            onClick={() => setOffset(offset + 25)}>Next</button>
+          <button
+            type="button"
+            disabled={!historyQuery.data || offset + 25 >= historyQuery.data.total}
+            onClick={() => setOffset(offset + 25)}
+            className={historyButtonClass}
+          >
+            Next
+          </button>
         </div>
       </div>
 
@@ -198,7 +253,10 @@ export function TracesView({
               mode={mode}
               transfer={selected}
               trace={traceQuery.data}
-              onResolve={(id) => resolveMutation.mutate(id)}
+              onResolve={(id) => {
+                const scope = resolveScope.current;
+                if (scope) resolveMutation.mutate({ id, scope });
+              }}
               resolving={resolveMutation.isPending}
             />
           </>

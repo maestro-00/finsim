@@ -126,4 +126,70 @@ describe("TracesView", () => {
     await act(async () => finishLookup(tx));
     expect(onSelect).not.toHaveBeenCalled();
   });
+
+  it("refreshes history and the resolved trace without replacing a newer selection", async () => {
+    const user = userEvent.setup();
+    const pending: TransferResponse = { ...tx, state: "UNKNOWN" };
+    const other = { ...tx, transactionId: "tx-other" };
+    const onUpdate = vi.fn();
+    let finishResolve!: (transfer: TransferResponse) => void;
+    api.resolveTransfer.mockImplementationOnce(
+      () => new Promise<TransferResponse>((resolve) => { finishResolve = resolve; }),
+    );
+    api.getTransfer.mockResolvedValueOnce(other);
+    api.listTransfers.mockResolvedValue({ items: [other], total: 1, limit: 25, offset: 0 });
+
+    function SelectionHarness() {
+      const [selection, setSelection] = useState(pending);
+      return (
+        <TracesView
+          mode="live"
+          networkId="sandbox"
+          selected={selection}
+          onSelect={setSelection}
+          onUpdate={(updated) => {
+            onUpdate(updated);
+            setSelection(updated);
+          }}
+        />
+      );
+    }
+    const { queryClient } = renderWithProviders(<SelectionHarness />);
+
+    await user.click(screen.getByRole("button", { name: "Resolve Transfer" }));
+    await waitFor(() => expect(api.resolveTransfer).toHaveBeenCalledWith(pending.transactionId));
+    await user.click(await screen.findByRole("button", { name: /tx-other/ }));
+    await waitFor(() => expect(api.getTrace).toHaveBeenCalledWith(other.transactionId));
+
+    await act(async () => finishResolve(tx));
+    await waitFor(() => expect(api.listTransfers).toHaveBeenCalledTimes(2));
+    expect(queryClient.getQueryState(["trace", "live", "", pending.transactionId, "UNKNOWN"])?.isInvalidated)
+      .toBe(true);
+    expect(onUpdate).not.toHaveBeenCalled();
+  });
+
+  it("ignores a resolve error from an earlier network even when the transfer ID matches", async () => {
+    const user = userEvent.setup();
+    const pending = { ...tx, state: "UNKNOWN" as const };
+    let failResolve!: (error: Error) => void;
+    api.resolveTransfer.mockImplementationOnce(
+      () => new Promise<TransferResponse>((_, reject) => { failResolve = reject; }),
+    );
+    function NetworkHarness() {
+      const [networkId, setNetworkId] = useState("sandbox");
+      return (
+        <>
+          <button type="button" onClick={() => setNetworkId("another-network")}>Switch network</button>
+          <TracesView mode="live" networkId={networkId} selected={pending} onSelect={vi.fn()} onUpdate={vi.fn()} />
+        </>
+      );
+    }
+    const { queryClient } = renderWithProviders(<NetworkHarness />);
+    await user.click(screen.getByRole("button", { name: "Resolve Transfer" }));
+    await waitFor(() => expect(api.resolveTransfer).toHaveBeenCalledWith(pending.transactionId));
+    await user.click(screen.getByRole("button", { name: "Switch network" }));
+    await act(async () => failResolve(new Error("Old resolve failed")));
+    await waitFor(() => expect(queryClient.getMutationCache().getAll()[0]?.state.status).toBe("error"));
+    expect(screen.queryByText(/Old resolve failed/)).not.toBeInTheDocument();
+  });
 });
