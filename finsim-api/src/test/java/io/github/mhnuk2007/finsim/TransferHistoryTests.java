@@ -112,7 +112,9 @@ class TransferHistoryTests {
       assertThat(response.body())
           .doesNotContain("stageHistory")
           .contains("createdAt", "updatedAt", "networkId");
-      assertThat(JsonPath.<List<?>>read(list("?simulationRunId=" + historical).body(), "$.items"))
+      assertThat(
+              JsonPath.<List<?>>read(
+                  list("?simulationRunId=%20" + historical + "%20").body(), "$.items"))
           .hasSize(1);
       assertThat(list("?limit=abc").statusCode()).isEqualTo(400);
       assertThat(list("?state=INVALID").statusCode()).isEqualTo(400);

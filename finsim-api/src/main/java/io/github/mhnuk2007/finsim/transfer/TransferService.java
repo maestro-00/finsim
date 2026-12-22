@@ -50,7 +50,9 @@ public class TransferService {
       throw new IllegalArgumentException("Invalid simulationRunId.");
     }
     String runId =
-        simulationRunId == null ? SimulationRunContext.resolveRunId(runContext) : simulationRunId;
+        simulationRunId == null
+            ? SimulationRunContext.resolveRunId(runContext)
+            : simulationRunId.trim();
     String network = networkId == null || networkId.isBlank() ? null : networkId.trim();
     String institution =
         institutionId == null || institutionId.isBlank() ? null : institutionId.trim();
