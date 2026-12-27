@@ -78,6 +78,20 @@ npm run test -- src/mocks/demoEngine.test.ts src/features/workbench/demoLostDebi
 
 `npm run build` uses [tsconfig.build.json](tsconfig.build.json) to exclude test files and test setup before Vite bundles the app. This keeps the Docker build context at `./web`. Run the full type check and tests separately. See the [matching Java checks](../CONTRIBUTING.md#payment-recovery-tests).
 
+### Chromium smoke tests
+
+From `web/` with Node.js 22 installed, run
+
+```bash
+npm ci
+npx playwright install chromium
+npm run test:e2e
+```
+
+On Linux, use `npx playwright install --with-deps chromium` if system dependencies are missing. The suite builds the production Cockpit in Demo Mode and starts Vite preview on `127.0.0.1:4173` automatically. No Spring Boot, PostgreSQL, or participant banks are needed. The port must be free.
+
+Failed tests retain screenshots and traces under `test-results/`. Open a trace with `npx playwright show-trace test-results/<test-directory>/trace.zip`. To run one test, use `npm run test:e2e -- --grep "storage is denied"`.
+
 ## Docker & Caddy (Oracle Cloud ARM64 / AMD64)
 
 Run the commands below from the repository root. `web/Dockerfile` uses `caddy:2-alpine` (matching `deploy/caddy/Caddyfile` and `docker-compose.prod.yml`) to serve the built static Cockpit with gzip/zstd compression, immutable `Cache-Control` for hashed `/assets/*`, SPA fallback, and `/healthz`:
