@@ -26,6 +26,8 @@ class FinSimCliTest {
   private final AtomicReference<String> lastBody = new AtomicReference<>();
   private final AtomicReference<String> lastIdempotencyKey = new AtomicReference<>();
   private final AtomicReference<String> lastAuthorization = new AtomicReference<>();
+  private final java.util.concurrent.atomic.AtomicInteger requestCount =
+      new java.util.concurrent.atomic.AtomicInteger();
 
   @AfterEach
   void stopServer() {
@@ -40,6 +42,7 @@ class FinSimCliTest {
     server.createContext(
         "/",
         exchange -> {
+          requestCount.incrementAndGet();
           lastMethod.set(exchange.getRequestMethod());
           lastPath.set(exchange.getRequestURI().getPath());
           lastRawPath.set(exchange.getRequestURI().getRawPath());
@@ -86,6 +89,7 @@ class FinSimCliTest {
             "join",
             "verify",
             "transfer",
+            "transfers",
             "trace",
             "resolve",
             "fault",
@@ -101,6 +105,122 @@ class FinSimCliTest {
     Result result = run("register", "-h");
     assertThat(result.exit()).isZero();
     assertThat(result.out()).contains("finsim register");
+  }
+
+  private static final String TRANSFER_PAGE =
+      """
+      {"items":[
+        {"transactionId":"tx-z","state":"UNKNOWN","networkId":"sandbox",
+         "from":{"institutionId":"bank-a"},"to":{"institutionId":"bank-b"},
+         "money":{"amount":"12345678901234.12340000","currency":"USD"}},
+        {"transactionId":"tx-a","state":"COMPLETED","networkId":"sandbox",
+         "from":{"institutionId":"bank-b"},"to":{"institutionId":"bank-a"},
+         "money":{"amount":"0.01000000","currency":"EUR"}}],
+       "total":52,"limit":25,"offset":0}
+      """;
+
+  @Test
+  void transfersListsOnePageWithReadableExactAmountsAndServerOrder() throws Exception {
+    String url = stubFinSim(200, TRANSFER_PAGE);
+    Result result = run("transfers", "--finsim", url);
+    assertThat(result.exit()).isZero();
+    assertThat(result.err()).isEmpty();
+    assertThat(lastMethod.get()).isEqualTo("GET");
+    assertThat(lastPath.get()).isEqualTo("/api/v1/transfers");
+    assertThat(lastQuery.get()).isEqualTo("limit=25&offset=0");
+    assertThat(requestCount.get()).isEqualTo(1);
+    assertThat(result.out())
+        .contains(
+            "total 52",
+            "limit 25",
+            "offset 0",
+            "UNKNOWN",
+            "COMPLETED",
+            "network=sandbox",
+            "bank-a -> bank-b",
+            "12345678901234.12340000 USD",
+            "0.01000000 EUR");
+    assertThat(result.out().indexOf("tx-z")).isLessThan(result.out().indexOf("tx-a"));
+  }
+
+  @Test
+  void transfersEncodesCombinedFiltersAndHistoricalRunAndPreservesRawJson() throws Exception {
+    String url = stubFinSim(200, TRANSFER_PAGE);
+    Result result =
+        run(
+            "transfers",
+            "--network",
+            "net & one",
+            "--institution",
+            "bank/é",
+            "--state",
+            "UNKNOWN",
+            "--simulation-run-id",
+            "RUN-001+old",
+            "--limit",
+            "25",
+            "--offset",
+            "25",
+            "--json",
+            "--finsim",
+            url);
+    assertThat(result.exit()).isZero();
+    assertThat(lastQuery.get())
+        .isEqualTo(
+            "networkId=net%20%26%20one&institutionId=bank%2F%C3%A9&state=UNKNOWN"
+                + "&simulationRunId=RUN-001%2Bold&limit=25&offset=25");
+    assertThat(requestCount.get()).isEqualTo(1);
+    assertThat(result.out().strip()).isEqualTo(TRANSFER_PAGE.strip());
+  }
+
+  @Test
+  void transfersAcceptsEmptyPagesInBothOutputModes() throws Exception {
+    String page = "{\"items\":[],\"total\":0,\"limit\":100,\"offset\":0}";
+    String url = stubFinSim(200, page);
+    Result readable = run("transfers", "--limit", "100", "--finsim", url);
+    assertThat(readable.exit()).isZero();
+    assertThat(readable.out()).contains("No transfers found.", "total 0");
+    Result json = run("transfers", "--json", "--finsim", url);
+    assertThat(json.exit()).isZero();
+    assertThat(json.out().strip()).isEqualTo(page);
+  }
+
+  @Test
+  void transfersRejectsInvalidArgumentsBeforeSendingRequests() throws Exception {
+    String url = stubFinSim(200, TRANSFER_PAGE);
+    for (String[] options :
+        List.of(
+            new String[] {"--limit", "0"},
+            new String[] {"--limit", "101"},
+            new String[] {"--limit", "abc"},
+            new String[] {"--offset", "-1"},
+            new String[] {"--simulation-run-id", " "},
+            new String[] {"--simulation-run-id", "x".repeat(65)})) {
+      var args = new java.util.ArrayList<>(List.of("transfers", "--finsim", url));
+      args.addAll(List.of(options));
+      Result result = run(args.toArray(String[]::new));
+      assertThat(result.exit()).isEqualTo(CommandLine.ExitCode.USAGE);
+      assertThat(result.err()).isNotEmpty();
+    }
+    assertThat(requestCount.get()).isZero();
+  }
+
+  @Test
+  void transfersReportsHttpAndMalformedResponseFailures() throws Exception {
+    String url = stubFinSim(400, "{\"code\":\"INVALID_REQUEST\"}");
+    Result failure = run("transfers", "--state", "INVALID", "--json", "--finsim", url);
+    assertThat(failure.exit()).isEqualTo(FinSimCli.EXIT_FAILED);
+    assertThat(failure.out()).isEmpty();
+    assertThat(failure.err()).contains("HTTP 400", "INVALID_REQUEST");
+  }
+
+  @Test
+  void transfersReportsMalformedReadableResponse() throws Exception {
+    String url = stubFinSim(200, "{\"items\":null}");
+    Result result = run("transfers", "--finsim", url);
+    assertThat(result.exit()).isEqualTo(FinSimCli.EXIT_FAILED);
+    assertThat(result.out()).isEmpty();
+    assertThat(result.err()).contains("Invalid FinSim response");
   }
 
   @Test

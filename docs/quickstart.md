@@ -339,6 +339,24 @@ The trace captures:
 - Outbound HTTP participant requests, response status codes, and call durations.
 - Injected faults and rule evaluations.
 
+### Listing Transfer History
+
+List the first page for the active simulation run, or filter by network,
+institution (either side), state, and an explicit historical run:
+
+```bash
+finsim transfers
+finsim transfers --network sandbox --state UNKNOWN --institution bank-a
+finsim transfers --simulation-run-id RUN-001 --limit 25 --offset 25
+finsim transfers --network sandbox --json
+```
+
+The default page size is 25 and the offset is 0. Limits range from 1 to 100.
+Each invocation fetches one page in server order. JSON output includes
+`items`, `total`, `limit` and `offset`, with monetary amounts as exact strings.
+Omit the run ID to use the active run. Use `finsim trace <transactionId>` to
+inspect an individual transfer.
+
 <a id="local-recovery"></a>
 
 ### Resolve a lost credit reply on the local stack

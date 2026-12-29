@@ -2,6 +2,7 @@ package io.github.mhnuk2007.finsim.cli;
 
 import java.io.IOException;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpRequest.BodyPublishers;
@@ -50,6 +51,10 @@ final class FinSimClient {
 
   String baseUrl() {
     return baseUrl;
+  }
+
+  static String encodeQueryValue(String value) {
+    return URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+", "%20");
   }
 
   static String encodePathSegment(String segment) {

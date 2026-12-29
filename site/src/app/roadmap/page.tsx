@@ -128,7 +128,7 @@ const INTERFACES = [
   ["Card holds and capture", "—", "Yes", "—", "Planned", 213],
   ["ATM withdrawals", "—", "Yes", "—", "Planned", 179],
   ["Network administration", "Partial", "Guarded", "Local", "Partial", 212],
-  ["Transfer history", "Yes", "Yes", "By ID", "Traces tab", "/roadmap"],
+  ["Transfer history", "Yes", "Yes", "Local", "Traces tab", "/quickstart"],
 ] as const;
 
 const ACCEPTED_DESIGNS = [
