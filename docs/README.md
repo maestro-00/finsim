@@ -81,7 +81,7 @@ Open ADR proposals awaiting their 7-day comment period (not yet on `main`):
 - [ADR 0017 (#472)](https://github.com/mhnuk2007/finsim/pull/472) — disputes, chargebacks and adjustments
 - [ADR 0018 (#489)](https://github.com/mhnuk2007/finsim/pull/489) — recorded scenario replay, determinism and compatibility
 - [ADR 0019 (#490)](https://github.com/mhnuk2007/finsim/pull/490) — sandbox identity, access control and trust boundaries
-- [ADR 0020 (#532)](https://github.com/mhnuk2007/finsim/pull/532) — optional issuer-managed card authorizations
+- [ADR 0020](adr/0020-issuer-managed-card-authorization.md) — optional issuer-managed card authorizations
 
 ---
 
